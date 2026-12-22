@@ -1,0 +1,49 @@
+split,sample,n_nodes,orphan_wall,doors_into_unannotated,reason
+test,/high_quality_architectural/5064/,23,0.0,4,4 doors open onto unannotated rooms
+test,/high_quality_architectural/6269/,0,1.0,0,no rooms annotated
+test,/high_quality_architectural/7705/,0,1.0,0,no rooms annotated
+test,/high_quality_architectural/900/,11,0.0,7,7 doors open onto unannotated rooms
+test,/high_quality_architectural/9198/,22,0.0,3,3 doors open onto unannotated rooms
+train,/colorful/34/,21,0.0,3,3 doors open onto unannotated rooms
+train,/colorful/3895/,9,0.645,0,partly annotated sheet (orphan-wall share 0.65)
+train,/high_quality/1448/,5,0.0,8,8 doors open onto unannotated rooms
+train,/high_quality/1655/,19,0.0,5,5 doors open onto unannotated rooms
+train,/high_quality/1657/,0,1.0,0,no rooms annotated
+train,/high_quality/347/,7,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality/6683/,0,1.0,0,no rooms annotated
+train,/high_quality/8426/,0,1.0,0,no rooms annotated
+train,/high_quality/9451/,0,1.0,0,no rooms annotated
+train,/high_quality/9835/,9,0.453,0,partly annotated sheet (orphan-wall share 0.45)
+train,/high_quality_architectural/1051/,23,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/10515/,24,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/11709/,6,0.0,6,6 doors open onto unannotated rooms
+train,/high_quality_architectural/11754/,20,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/12127/,27,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/13266/,23,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/14167/,11,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/14605/,8,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/1641/,8,0.529,0,partly annotated sheet (orphan-wall share 0.53)
+train,/high_quality_architectural/1803/,13,0.0,5,5 doors open onto unannotated rooms
+train,/high_quality_architectural/20030/,22,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/2070/,13,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/2573/,16,0.0,6,6 doors open onto unannotated rooms
+train,/high_quality_architectural/302/,18,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/3551/,7,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/4520/,0,1.0,0,no rooms annotated
+train,/high_quality_architectural/5055/,37,0.0,5,5 doors open onto unannotated rooms
+train,/high_quality_architectural/59/,27,0.0,4,4 doors open onto unannotated rooms
+train,/high_quality_architectural/5926/,17,0.323,0,partly annotated sheet (orphan-wall share 0.32)
+train,/high_quality_architectural/6100/,25,0.0,3,3 doors open onto unannotated rooms
+train,/high_quality_architectural/6234/,8,0.0,7,7 doors open onto unannotated rooms
+train,/high_quality_architectural/6261/,16,0.0,6,6 doors open onto unannotated rooms
+train,/high_quality_architectural/6443/,0,1.0,0,no rooms annotated
+train,/high_quality_architectural/6515/,18,0.0,4,4 doors open onto unannotated rooms
+train,/high_quality_architectural/7627/,31,0.0,4,4 doors open onto unannotated rooms
+train,/high_quality_architectural/7710/,6,0.0,5,5 doors open onto unannotated rooms
+val,/high_quality/5753/,6,0.0,3,3 doors open onto unannotated rooms
+val,/high_quality/7082/,19,0.0,3,3 doors open onto unannotated rooms
+val,/high_quality_architectural/2572/,28,0.0,7,7 doors open onto unannotated rooms
+val,/high_quality_architectural/3195/,15,0.0,3,3 doors open onto unannotated rooms
+val,/high_quality_architectural/8049/,17,0.0,3,3 doors open onto unannotated rooms
+val,/high_quality_architectural/9237/,5,0.01,4,4 doors open onto unannotated rooms
+val,/high_quality_architectural/9461/,14,0.278,0,partly annotated sheet (orphan-wall share 0.28)

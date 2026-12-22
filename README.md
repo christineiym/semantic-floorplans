@@ -103,7 +103,7 @@ Each command writes the following into `runs/test/`:
 
 Generation options:
 
-- `--difficulties small,medium,large` (≤5, 6–10, >10 rooms)
+- `--difficulties small,medium,large` (≤8, 9–13, ≥14 rooms: the room-count terciles of real CubiCasa5K)
 - `--styles original,clean`
 
 The same CubiCasa sample is used for both render styles, so the style comparison is paired.
@@ -130,11 +130,11 @@ A connection only needs to be listed by one of the two rooms it joins to count. 
 
 ## Status
 
-- **Tests:** `pytest tests` (49 tests).
+- **Tests:** `pytest tests` (53 tests, including regressions built from real CubiCasa5K annotations in `tests/test_real_regressions.py`).
   - On 40 random synthetic layouts (including two-storey ones), the parser recovers exactly the connectivity each layout was built with.
   - A hand-built plan checks side order, directions and buildLang text.
   - The grader scores 1.0 for perfect answers and isn't affected by renaming rooms. It catches reversed order, and its scores fall as the oracle's noise goes up.
-- **Real-data caveat:** the parser has **not yet been run on real CubiCasa5K** — the sandbox it was built in could not reach Zenodo. Real annotations will be messier than the fixtures (overlapping spaces, doors drawn off-wall, rotated plans). Expect to tune `probe_offsets`, `touch_tol`, `min_open_len` and `simplify_tol`, and to check the parser's `warnings`, `skipped.json` and a few overlays before trusting the ground truth.
+- **Real data:** validated on all 5,000 CubiCasa5K samples (Phase 2). See [reports/parser_validation.md](reports/parser_validation.md) for the fixes, the settled parameters, the annotation noise that remains, and the proposed exclusions. `scripts/parse_report.py` writes per-sample stats, including `orphan_wall` (partly annotated sheets) and a warning for exterior doors that aren't set in an external wall.
 - **Choice to revisit:** hallways are nodes with ordered sides (as in buildLang), not edges.
 
 ## sightline notes found while building this

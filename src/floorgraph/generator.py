@@ -31,7 +31,8 @@ from floorgraph.cubicasa import parse_sample
 from floorgraph.render import render_svg
 from floorgraph.schema import FloorGraph
 
-DIFFICULTY_BINS = {"small": (1, 5), "medium": (6, 10), "large": (11, 10_000)}
+# Room-count terciles of real CubiCasa5K after parser validation (Phase 2): about a third of each split per bin.
+DIFFICULTY_BINS = {"small": (1, 8), "medium": (9, 13), "large": (14, 10_000)}
 
 
 def default_characteristics():

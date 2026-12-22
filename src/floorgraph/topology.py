@@ -30,6 +30,26 @@ def clean_polygon(poly, simplify_tol: float = 2.0, collinear_deg: float = 8.0) -
         simplified = poly.simplify(simplify_tol, preserve_topology=True)
         if simplified.is_valid and not simplified.is_empty and simplified.area > 0.5 * poly.area:
             poly = simplified
+    out = _oriented_without_collinear(poly, collinear_deg)
+    if out is None or not out.is_valid:
+        # Dropping vertices can make a ring cross itself when the outline has a
+        # sliver slit or spike (seen in real CubiCasa annotations). Remove the
+        # slivers with buffer(0) and try again; if that still fails, keep the
+        # oriented outline with its collinear vertices.
+        repaired = poly.buffer(0)
+        if isinstance(repaired, MultiPolygon):
+            repaired = max(repaired.geoms, key=lambda g: g.area)
+        if not repaired.is_empty and repaired.area > 0.5 * poly.area:
+            poly = Polygon(repaired.exterior)
+        out = _oriented_without_collinear(poly, collinear_deg)
+        if out is None or not out.is_valid:
+            out = orient(poly, sign=1.0)
+            if not out.is_valid:
+                return None
+    return out
+
+
+def _oriented_without_collinear(poly: Polygon, collinear_deg: float) -> Polygon | None:
     pts = list(orient(poly, sign=1.0).exterior.coords)[:-1]
     pts = _drop_collinear(pts, collinear_deg)
     if len(pts) < 3:
@@ -81,6 +101,9 @@ def compass_diff(a: str, b: str) -> int:
     return min(d, 8 - d)
 
 
+NORTH_TIE_DEG = 3.0  # sides this close to the most north-facing one are tied; tie-break: topmost, then leftmost
+
+
 def build_sides(poly: Polygon) -> list[Side]:
     """Split a clockwise polygon into sides, rotated so side 0 is the most north-facing
     (ties: topmost, then leftmost)."""
@@ -91,11 +114,16 @@ def build_sides(poly: Polygon) -> list[Side]:
         deg = outward_normal_deg(p0, p1)
         raw.append((p0, p1, deg))
 
+    # Sides within `NORTH_TIE_DEG` of the most north-facing one count as tied, so
+    # a fraction-of-a-degree annotation skew can't beat the topmost-side rule.
+    best = min(angular_diff(deg, 0.0) for _, _, deg in raw)
+    tied = [i for i, (_, _, deg) in enumerate(raw) if angular_diff(deg, 0.0) <= best + NORTH_TIE_DEG]
+
     def start_key(i):
         p0, p1, deg = raw[i]
-        return (round(angular_diff(deg, 0.0), 1), round(min(p0[1], p1[1]), 1), round(min(p0[0], p1[0]), 1))
+        return (round(min(p0[1], p1[1]), 1), round(min(p0[0], p1[0]), 1), angular_diff(deg, 0.0))
 
-    start = min(range(len(raw)), key=start_key)
+    start = min(tied, key=start_key)
     raw = raw[start:] + raw[:start]
     return [Side([float(p0[0]), float(p0[1])], [float(p1[0]), float(p1[1])], compass(deg), round(deg, 1))
             for p0, p1, deg in raw]
