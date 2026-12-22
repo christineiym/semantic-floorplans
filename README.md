@@ -6,7 +6,7 @@ A benchmark that asks a VLM to turn a CubiCasa5K floor plan into a buildLang-sty
 
 ```json
 {"rooms": [
-  {"id": "hallway_1", "type": "hallway",
+  {"id": "hallway_1", "type": "hallway", "type_confidence": 0.9,
    "polygon": [[60, 340], [940, 340], [940, 420], [60, 420]],
    "sides": [
      {"dir": "N", "links": ["bedroom_1", "|kitchen_1"]},
@@ -34,8 +34,14 @@ hallway_1 {
 - **`dir`:** the outward-facing direction of the side, on an 8-way compass.
 - **`links`:** each opening on the side, listed in clockwise walking order.
   - `|x` means an open connection with no wall and no door, the same as buildLang's `|`.
-  - `exterior` means a door to the outside.
-- **Room types:** CubiCasa's ~60 space classes are folded into 15 types, defined in `schema.CUBICASA_TYPE_MAP`. `Hall` and `HallWay` become `hallway`; `Entry` and `DraughtLobby` become `entry`. `OpenToBelow`, `Skylights`, `Below150cm` and `Elevated` are dropped because they aren't walkable.
+  - `exterior` means a door to the outside, and `|exterior` means a doorway to the outside with no door. A door counts as exterior only if it sits in a wall CubiCasa marks as external; a door that opens onto a room the annotator left out is dropped.
+  - A CubiCasa `Door None` (a doorway with no door leaf) is an open connection, `|x`.
+- **Room types:** CubiCasa's space classes are folded into 14 visual types plus `unknown`, defined in `schema.CUBICASA_TYPE_MAP`.
+  - `Hall` and `HallWay` become `hallway`; `Entry` and `DraughtLobby` become `entry`.
+  - `OpenToBelow`, `Skylights`, `Below150cm` and `Elevated` are dropped because they aren't walkable.
+  - CubiCasa's `Undefined` spaces carry no name, and in practice they are hallways, stairs, saunas or bathrooms. Ground truth calls them `unknown`.
+  - Undefined spaces that are obstacles drawn as spaces (kitchen islands and chimneys nested in a room, or tiny unconnected shafts) are dropped.
+- **`type` and `type_confidence`:** models answer with their visual identification of every space, one of `schema.VISUAL_TYPES` (never `unknown`), and a confidence from 0 to 1. `type_acc` skips rooms that are `unknown` in ground truth, and `rooms_<model>.csv` records what the model thought they were.
 
 ## How the ground truth is built (`cubicasa.py`)
 
@@ -99,12 +105,14 @@ Each command writes the following into `runs/test/`:
 | `usage_<model>.jsonl` | Tokens and cost per request (OpenRouter only). |
 | `graded_<model>.csv` | Metrics for each image. |
 | `summary_<model>.csv` | Metrics averaged by difficulty × render style. |
+| `rooms_<model>.csv` | One row per matched room: ground-truth type, the model's visual type, `type_confidence` and IoU. |
 | `pred_<model>/` | Each prediction as JSON and as `.bl`. |
 
 Generation options:
 
 - `--difficulties small,medium,large` (≤8, 9–13, ≥14 rooms: the room-count terciles of real CubiCasa5K)
 - `--styles original,clean`
+- `--exclude reports/exclusions.csv` (the default) leaves out the 48 samples that Phase 2 found unusable; pass `--exclude none` to keep them.
 
 The same CubiCasa sample is used for both render styles, so the style comparison is paired.
 
@@ -119,7 +127,8 @@ Rooms are matched to ground truth by polygon IoU (Hungarian matching, IoU ≥ 0.
 | Metric | What it measures |
 |---|---|
 | `room_precision/recall/f1`, `room_miou` | Room detection, and polygon quality of matched rooms. |
-| `type_acc` | Node type, over matched rooms. |
+| `type_acc` | Node type, over matched rooms whose ground-truth type isn't `unknown`. |
+| `type_brier`, `type_conf_mean`, `type_conf_coverage` | Calibration of `type_confidence` on those rooms, as (confidence − correct)²; the mean confidence; and the share of predicted rooms that gave a usable confidence. |
 | `edge_precision/recall/f1` | Connectivity between matched rooms and the exterior. Door vs. open is ignored here. A pair joined by two doors counts as two edges. |
 | `edge_kind_acc` | Door vs. open, over correctly found connections. |
 | `dir_acc`, `dir_acc_45` | Side direction of each correctly found connection: exact, or within 45°. |

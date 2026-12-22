@@ -12,7 +12,8 @@ End-to-end CLI.
   python scripts/run_benchmark.py run --out runs/test --model ollama:qwen2.5vl:7b
   python scripts/run_benchmark.py run --out runs/test --model oracle:0.2
 
-  # 3. grade (per-image CSV + summary by difficulty x render style; .bl files for predictions)
+  # 3. grade (per-image CSV + summary by difficulty x render style; per-room CSV with the model's
+  #    visual type and confidence for every matched room; .bl files for predictions)
   python scripts/run_benchmark.py grade --out runs/test --model oracle:0.2
 
   # fine-tuning data from the train split
@@ -38,9 +39,21 @@ def cmd_synth(a):
     print(f"wrote {a.n} synthetic samples to {a.root}")
 
 
+DEFAULT_EXCLUSIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "reports", "exclusions.csv")
+
+
+def load_exclusions(path):
+    """Sample folders listed in an exclusions CSV (column "sample"); none if path is "" or "none"."""
+    if not path or path.lower() == "none":
+        return set()
+    import pandas as pd
+    return set(pd.read_csv(path)["sample"])
+
+
 def cmd_generate(a):
     from floorgraph.generator import CubiCasaGenerator, DIFFICULTY_BINS
-    gen = CubiCasaGenerator(a.root, split=a.split, seed=a.seed, limit=a.limit)
+    exclude = load_exclusions(a.exclude)
+    gen = CubiCasaGenerator(a.root, split=a.split, seed=a.seed, limit=a.limit, exclude=exclude)
     diffs = [d for d in a.difficulties.split(",") if gen.pool.get(d)]
     chars = {
         FIELD_DEFAULT: [DiscreteRangeCharacteristic("max_side", 512, 2048, 256, default=a.max_side, scope=SCOPE_IMAGE)],
@@ -96,7 +109,8 @@ def cmd_grade(a):
     out_csv = os.path.join(a.out, f"out_{slug}.csv")
     res, summ = FloorGraphGrader(a.iou).grade(out_csv, os.path.join(a.out, "items.csv"),
                                              out_csv=os.path.join(a.out, f"graded_{slug}.csv"),
-                                             summary_csv=os.path.join(a.out, f"summary_{slug}.csv"))
+                                             summary_csv=os.path.join(a.out, f"summary_{slug}.csv"),
+                                             rooms_csv=os.path.join(a.out, f"rooms_{slug}.csv"))
     pred_dir = os.path.join(a.out, f"pred_{slug}")
     os.makedirs(pred_dir, exist_ok=True)
     for _, r in pd.read_csv(out_csv).drop_duplicates("id", keep="last").iterrows():
@@ -127,7 +141,10 @@ def main():
     s.add_argument("--reps-cap-to-pool", action="store_true", default=True)
     s.add_argument("--difficulties", default="small,medium,large"); s.add_argument("--styles", default="original,clean")
     s.add_argument("--max-side", type=int, default=1024); s.add_argument("--seed", type=int, default=0)
-    s.add_argument("--limit", type=int, default=None); s.set_defaults(f=cmd_generate)
+    s.add_argument("--limit", type=int, default=None)
+    s.add_argument("--exclude", default=DEFAULT_EXCLUSIONS,
+                   help="CSV of samples to leave out (column 'sample'); 'none' to keep all")
+    s.set_defaults(f=cmd_generate)
     s = sub.add_parser("run"); s.add_argument("--out", required=True); s.add_argument("--model", required=True)
     s.add_argument("--temperature", type=float, default=None); s.add_argument("--start", type=int, default=0)
     s.add_argument("--end", type=int, default=None); s.set_defaults(f=cmd_run)

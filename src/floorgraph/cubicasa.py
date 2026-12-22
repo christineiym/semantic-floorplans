@@ -13,7 +13,10 @@ Coordinates are those of F1_scaled.png, as in CubiCasa's own loader.
 How edges are found:
   * Door: probe a short distance out of both faces of the door rectangle; the
     room under each probe is an endpoint. A face with no room under it within
-    the probe range is the exterior.
+    the probe range is the exterior, but only if the door sits in a
+    "Wall External" (otherwise it opens onto a room the annotator left out,
+    and the door is dropped). A "Door None" (doorway without a leaf) becomes
+    an open edge, like a wall-less opening.
   * Open connection: two rooms whose boundaries touch (within `touch_tol` px)
     along at least `min_open_len` px that is not covered by a wall/railing.
 """
@@ -59,7 +62,8 @@ def _floor_of(g, floor_ids: dict) -> int:
 def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2.0,
               touch_tol: float = 3.0, min_open_len: float = 20.0,
               probe_offsets=(4, 10, 20, 35), drop_classes=NON_NAVIGABLE_CLASSES,
-              nested_max_frac: float = 0.10, isolated_max_frac: float = 0.02) -> FloorGraph:
+              nested_max_frac: float = 0.10, isolated_max_frac: float = 0.02,
+              drop_unannotated_exterior: bool = True) -> FloorGraph:
     doc = minidom.parse(path)
     floor_ids: dict = {}
     spaces, barriers, doors = [], defaultdict(list), []
@@ -80,7 +84,9 @@ def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2
                 parent = g.parentNode
                 wall = _polygon_of(parent) if getattr(parent, "tagName", None) == "g" and \
                     parent.getAttribute("id") == "Wall" else None
-                doors.append((_floor_of(g, floor_ids), poly.buffer(0), wall))
+                # "Door None ..." is a doorway with no door leaf: an open connection (buildLang "|")
+                no_leaf = cls.split()[1:2] == ["None"]
+                doors.append((_floor_of(g, floor_ids), poly.buffer(0), wall, no_leaf))
         elif cls.startswith("Space "):
             tokens = cls.split()
             room_cls = tokens[1] if len(tokens) > 1 else "Undefined"
@@ -132,7 +138,7 @@ def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2
         external_zone = {f: unary_union(ws).buffer(4.0) for f, ws in external.items()}
 
         # ---- doors
-        for f, dpoly, wall in doors:
+        for f, dpoly, wall, no_leaf in doors:
             c, u, n, length, thick = door_axes(dpoly, wall)
             ends = []
             for sign in (1, -1):
@@ -150,19 +156,22 @@ def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2
             if a is not None and b is not None and a is b:
                 warns.append(f"door at ({c[0]:.0f},{c[1]:.0f}) has {a['id']} on both faces; dropped")
                 continue
-            if (a is None or b is None) and not (f in external_zone and external_zone[f].contains(point(c))):
+            if (drop_unannotated_exterior and (a is None or b is None) and f in external_zone
+                    and not external_zone[f].contains(point(c))):
                 # One face opens onto no room, yet the door is not in an external
-                # wall: usually a room the annotator left out, not the outside.
+                # wall: a room the annotator left out, not the outside. A false
+                # "exterior" is worse for training than a missing edge.
                 warns.append(f"door at ({c[0]:.0f},{c[1]:.0f}) opens onto no room but is not in an external wall; "
-                                "kept as exterior")
+                             "dropped")
+                continue
             ida = a["id"] if a else EXTERIOR
             idb = b["id"] if b else EXTERIOR
-            edges.append(Edge(len(edges), ida, idb, DOOR, [round(c[0], 2), round(c[1], 2)], f))
+            edges.append(Edge(len(edges), ida, idb, OPEN if no_leaf else DOOR, [round(c[0], 2), round(c[1], 2)], f))
 
         # ---- open (wall-less) connections
         for f, ss in by_floor.items():
             wall_union = unary_union(barriers[f]).buffer(1.0) if barriers[f] else None
-            door_union = unary_union([d for ff, d, _ in doors if ff == f]).buffer(2.0) if doors else None
+            door_union = unary_union([d for ff, d, *_ in doors if ff == f]).buffer(2.0) if doors else None
             grown = [s["poly"].buffer(touch_tol, join_style=2) for s in ss]
             tree = STRtree(grown)
             for i, s in enumerate(ss):

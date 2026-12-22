@@ -48,7 +48,10 @@ def default_characteristics():
 
 class CubiCasaGenerator(Generator):
     def __init__(self, data_root: str, split: str = "test", seed: int = 0, bins=DIFFICULTY_BINS,
-                 limit: int | None = None, parse_kwargs: dict | None = None, verbose: bool = True):
+                 limit: int | None = None, parse_kwargs: dict | None = None, verbose: bool = True,
+                 exclude=None):
+        """`exclude`: sample folders to leave out (as in the split files, e.g. "/high_quality/1448/"),
+        such as the list in reports/exclusions.csv. They are recorded in `skipped`."""
         self.data_root = data_root
         self.split = split
         self.bins = bins
@@ -63,7 +66,11 @@ class CubiCasaGenerator(Generator):
             folders = [l.strip() for l in fh if l.strip()]
         if limit:
             folders = folders[:limit]
+        excluded = {"/" + str(e).strip("/") + "/" for e in (exclude or ())}
         for rel in folders:
+            if "/" + rel.strip("/") + "/" in excluded:
+                self.skipped.append((rel, "excluded"))
+                continue
             folder = os.path.join(data_root, rel.strip("/"))
             try:
                 g = parse_sample(folder, **self.parse_kwargs)

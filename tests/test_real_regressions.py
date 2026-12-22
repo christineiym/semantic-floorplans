@@ -74,7 +74,7 @@ def test_undefined_obstacles_are_dropped(tmp_path):
     assert any("dropped isolated Undefined" in w for w in g.warnings)
     # names stay contiguous after the rebuild, and every edge endpoint exists
     ids = {n.id for n in g.nodes}
-    assert "room_1" in ids and "room_2" not in ids
+    assert "unknown_1" in ids and "unknown_2" not in ids  # Undefined -> "unknown"
     assert all(e.a in ids | {"exterior"} and e.b in ids | {"exterior"} for e in g.edges)
 
 

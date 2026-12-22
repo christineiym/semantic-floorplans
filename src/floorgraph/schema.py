@@ -43,9 +43,23 @@ CUBICASA_TYPE_MAP = {
     "StairWell": "stairs",
     "Elevator": "elevator",
     "Utility": "utility", "TechnicalRoom": "utility", "ServiceRoom": "utility",
+    # Added after checking the plans' own name labels on real data (Phase 2):
+    "Den": "living",          # "TH", takkahuone: fireplace room
+    "Alcove": "bedroom",      # "ALKOVI": sleeping alcove
+    "Attic": "storage",       # "ULLAKKO", "VINTTI"
+    "Basement": "storage",    # "KELLARI": cellar
+    "Garbage": "utility",
+    # CubiCasa's "Undefined" spaces are hallways, stairs, saunas, even bathrooms,
+    # and their annotation carries no name. Ground truth calls them "unknown":
+    # models still give a visual type (with a confidence) and type_acc skips them.
+    "Undefined": "unknown",
 }
-DEFAULT_NODE_TYPE = "room"
-NODE_TYPES = sorted(set(CUBICASA_TYPE_MAP.values()) | {DEFAULT_NODE_TYPE})
+DEFAULT_NODE_TYPE = "room"    # Room, UserDefined, Office, Library, RecreationRoom, ...
+UNKNOWN_TYPE = "unknown"
+# Types a model may answer with: everything except "unknown", which exists only in ground truth.
+VISUAL_TYPES = sorted((set(CUBICASA_TYPE_MAP.values()) | {DEFAULT_NODE_TYPE}) - {UNKNOWN_TYPE})
+# Every type ground truth can contain.
+NODE_TYPES = sorted(set(VISUAL_TYPES) | {UNKNOWN_TYPE})
 
 # Spaces that are annotated in CubiCasa but are not walkable rooms.
 NON_NAVIGABLE_CLASSES = {"OpenToBelow", "Skylights", "Below150cm", "Elevated"}

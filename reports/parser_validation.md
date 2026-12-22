@@ -1,6 +1,54 @@
 # Parser validation on real CubiCasa5K (Phase 2)
 
-**Status:** ready for Checkpoint A. The parser now runs on all 5,000 samples with no failures. The ground truth matches the images in every overlay I checked. Most remaining noise comes from the annotations themselves, not the parser. Six decisions are listed at the end.
+**Status:** Checkpoint A done. Christine's decisions were applied on 2026-12-22; see the next section. The parser runs on all 5,000 samples with no failures, and the ground truth matches the images in every overlay I checked.
+
+## Decisions applied (2026-12-22)
+
+| # | Decision | What changed |
+|---|---|---|
+| 1 | Exclude the 48 flagged samples | [exclusions.csv](exclusions.csv). `run_benchmark.py generate` skips them by default (`--exclude none` keeps them), and they're recorded in `skipped.json`. |
+| 2 | Drop doors that open onto unannotated rooms | A door with no room on one face, outside any `Wall External`, is dropped with a warning: 228 doors in the kept samples. The rule applies only on floors that have external walls marked. `parse_svg(drop_unannotated_exterior=False)` restores the old behaviour. |
+| 3 | `Door None` becomes an open edge | 2,339 leafless doorways are now `\|x` links. A leafless doorway to the outside is written `\|exterior` (13 edges in 800 plans), and buildLang parses it. |
+| 4 | Class mappings | Den → `living`, Alcove → `bedroom`, Attic and Basement → `storage`, Garbage → `utility`. Other unmapped classes stay `room`. |
+| 5 | `unknown` type, plus the model's visual type with a confidence | See below. |
+| 6 | Difficulty bins at the terciles | ≤8, 9–13, ≥14 rooms. |
+
+**How decision 5 works:**
+- **Ground truth:** `Undefined` becomes `unknown`.
+- **Model output:** the prompt offers only the 14 visual types (`schema.VISUAL_TYPES`, which excludes `unknown`). It asks for the model's best visual identification of every space, plus a `type_confidence` from 0 to 1.
+- **Scoring:**
+  - `type_acc` skips rooms that are `unknown` in ground truth.
+  - `type_brier` measures calibration on known rooms (0 is perfect; always answering 0.5 scores 0.25).
+  - `type_conf_mean` gives the mean confidence on known rooms.
+  - `type_conf_coverage` gives the share of predicted rooms with a usable confidence. Values outside 0–1 count as unusable; there's no percentage rescaling.
+- **Records:** `grade` writes `rooms_<model>.csv`, one row per matched room with the ground-truth type, the model's visual type, its confidence and the IoU. The rows where `gt_type` is `unknown` are the model's identification of the Undefined spaces.
+- **Oracle:** answers with confidence 1.0 for known rooms, and type `unknown` with confidence 0 for unknown ones. On a real smoke set, `oracle:0` scores 1.0 on every metric, with a Brier score of 0.
+
+**After the decisions** (4,952 kept samples):
+- 59,728 rooms
+- 46,501 door edges, 15,407 open edges, 4,733 exterior doors
+- 29.4% of plans with no exterior door (entered through an annotated porch or terrace)
+- 7.9% of plans with an isolated room (up from 7.1%: some rooms' only door led into an unannotated room)
+
+**Type distribution of the raw spaces**, before obstacle drops:
+
+| Type | Count |
+|---|---|
+| unknown | 10,788 |
+| bedroom | 8,100 |
+| outdoor | 7,771 |
+| bathroom | 7,222 |
+| entry | 5,837 |
+| storage | 4,941 |
+| kitchen | 4,515 |
+| living | 4,233 |
+| room | 4,029 |
+| utility | 1,477 |
+| dining | 946 |
+| garage | 680 |
+| hallway | 170 |
+| elevator | 5 |
+| stairs | 0 |
 
 ## Summary
 
@@ -14,7 +62,7 @@
 - **Two detectors added** for annotation gaps, where rooms are visible in the image but missing from the ground truth:
   - `orphan_wall_share`: the share of wall length with no annotated room nearby.
   - A warning for exterior doors that aren't set in a `Wall External`.
-- **I propose excluding 48 samples** (36 train, 7 val, 5 test), listed in [proposed_exclusions.csv](proposed_exclusions.csv).
+- **48 samples excluded** (36 train, 7 val, 5 test), listed in [exclusions.csv](exclusions.csv).
 - **Difficulty bins rebalanced** to the room-count terciles. Details below.
 
 ## Numbers, before and after
@@ -61,7 +109,7 @@ New parameters, with the values chosen:
 - `isolated_max_frac=0.02`: drop an unconnected Undefined space under 2% of the plan's area.
 - `orphan_wall_share(reach=25)`: exclusion cutoff at a share above 0.2.
 
-## Proposed exclusions (48)
+## Exclusions (48)
 
 | Reason | Count | How it's detected |
 |---|---|---|
@@ -140,7 +188,7 @@ Each overlay shows the room polygons, with side 0 drawn thick. Edges are drawn r
 7. [18_medium_high_quality_8678.png](overlays/18_medium_high_quality_8678.png): **noise.** A sliding door without a `Door` element becomes an open bedroom–kitchen edge.
 8. [31_worst_colorful_3895.png](overlays/31_worst_colorful_3895.png): **excluded.** Three storeys are drawn, but only the basement is annotated.
 
-## Decisions for Christine
+## Decisions as asked at Checkpoint A (all resolved above)
 
 1. **Exclusions.** Drop the 48 samples in `proposed_exclusions.csv` from every split? *I recommend yes.*
 2. **The other doors into unannotated rooms** (234 doors in 4.2% of kept samples): keep them as `exterior`, drop the edge, or label them something like `unknown`?
@@ -152,7 +200,6 @@ Each overlay shows the room polygons, with side 0 drawn thick. Edges are drawn r
    - *I recommend `unknown` and skipping it in `type_acc`.* Otherwise the model is graded on guessing an arbitrary label for hallways and saunas.
 6. **Difficulty bins:** keep the new terciles? *I recommend yes.*
 
-I haven't changed any labels for decisions 1–5 yet. Once you decide, applying them takes about 30 minutes, including tests.
 
 ## How to reproduce
 
@@ -161,5 +208,5 @@ source .venv/bin/activate
 python scripts/parse_report.py --root data/cubicasa5k --out data/parse_stats.csv   # about 16 s on 12 cores
 python scripts/check_sides.py  --root data/cubicasa5k
 python -m floorgraph.viz data/cubicasa5k/high_quality/14892 overlay.png
-pytest tests   # 53 passed
+pytest tests   # 62 passed
 ```

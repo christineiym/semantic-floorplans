@@ -24,7 +24,7 @@ from datetime import datetime
 
 from sightline.models import Model
 
-from floorgraph.schema import DIRECTIONS, NODE_TYPES, EXTERIOR
+from floorgraph.schema import DIRECTIONS, VISUAL_TYPES, EXTERIOR, UNKNOWN_TYPE
 
 
 def _now():
@@ -130,8 +130,14 @@ class OracleModel(Model):
 
 def corrupt(task: dict, p: float, rng: random.Random) -> dict:
     """Apply independent errors, each with probability p: drop rooms, jitter polygons, mislabel types,
-    drop links, flip door/open, rotate side directions, shuffle link order within a side."""
+    drop links, flip door/open, rotate side directions, shuffle link order within a side.
+
+    Every room gets a type_confidence: 1.0 when the type is ground truth (0.0 for rooms that are
+    "unknown" in ground truth, which the oracle cannot identify), lower when noise touched it.
+    """
     t = copy.deepcopy(task)
+    for r in t["rooms"]:
+        r.setdefault("type_confidence", 0.0 if r.get("type") == UNKNOWN_TYPE else 1.0)
     if p <= 0:
         return t
     rooms = [r for r in t["rooms"] if rng.random() >= p * 0.5]
@@ -139,7 +145,10 @@ def corrupt(task: dict, p: float, rng: random.Random) -> dict:
         jit = int(60 * p)
         r["polygon"] = [[x + rng.randint(-jit, jit), y + rng.randint(-jit, jit)] for x, y in r["polygon"]]
         if rng.random() < p:
-            r["type"] = rng.choice(NODE_TYPES)
+            r["type"] = rng.choice(VISUAL_TYPES)
+            r["type_confidence"] = round(rng.uniform(0.2, 0.8), 2)
+        elif r["type"] != UNKNOWN_TYPE:
+            r["type_confidence"] = round(1.0 - 0.5 * p * rng.random(), 2)
         for s in r["sides"]:
             links = []
             for l in s["links"]:
