@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling >= 1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "floorgraph"
+version = "0.1.0"
+description = "CubiCasa5K -> buildLang-style semantic floor graph benchmark, built on sightline."
+requires-python = ">=3.9"
+dependencies = ["sightline", "numpy", "pandas", "shapely>=2.0", "scipy", "cairocffi", "pillow"]
+
+[project.optional-dependencies]
+openrouter = ["openai"]
+test = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/floorgraph"]
