@@ -24,4 +24,11 @@ This machine has no CUDA GPU, so it's suitable only for data prep, evaluation pl
 
 ## Dataset
 
-CubiCasa5K root: _(filled in during Phase 1)_
+CubiCasa5K root: `/Users/cimendoz/semantic-floorplans/data/cubicasa5k` (contains `train.txt`, `val.txt`, `test.txt`).
+
+- **Source.** The Kaggle copy `qmarva/cubicasa5k` (uploaded 2024-09-27), downloaded anonymously. Zenodo record 2613548 throttled to about 0.5 MB/s; Kaggle ran at about 8 MB/s.
+- **Verified against Zenodo.** The Zenodo zip's catalog was fetched with HTTP range requests. All 17,345 files match it exactly, by size and CRC32: none missing, changed or extra. The plan's MD5 can't be checked, because Kaggle packages its own zip.
+- **Kaggle-only extra.** `data/kaggle/cubicasa5k_coco/` holds COCO-format JSON files that aren't part of the original. They're unused.
+- **License.** CC BY-NC 4.0 (Kaggle mislabels it CC BY-NC-SA 3.0 IGO). Research use only; cite Kalervo et al. 2019.
+- **Splits.** train 4,200, val 400, test 400 (5,000 total). Every listed folder exists with `F1_scaled.png`, `F1_original.png` and `model.svg`, and no sample is in more than one split.
+- **Gotchas.** The split files have no newline at the end, so shell `while read` loops skip their last line. Some samples also have `F2_*` images (multi-floor), for example `/high_quality/20149/`.
