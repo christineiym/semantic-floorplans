@@ -43,7 +43,7 @@ def render_svg(svg_path: str, width: int, height: int, out_png: str, *, max_side
         if gid in ("Wall", "Railing"):
             walls.append((gid, poly))
         elif gid == "Door":
-            doors.append(poly)
+            doors.append((poly, cls.split()[1:2] == ["None"]))  # "Door None": doorway without a leaf
         elif gid == "Window":
             windows.append(poly)
         elif cls.split()[1:2] and cls.split()[1] not in NON_NAVIGABLE_CLASSES:
@@ -78,11 +78,13 @@ def render_svg(svg_path: str, width: int, height: int, out_png: str, *, max_side
             ctx.line_to(c[0] + u[0] * L / 2 + ox, c[1] + u[1] * L / 2 + oy)
             ctx.stroke()
 
-    for i, d in enumerate(doors):
+    for i, (d, no_leaf) in enumerate(doors):
         c, u, n, L, T = rect_axes(d)
         ctx.set_source_rgb(1, 1, 1)
         path(d)
         ctx.fill()
+        if no_leaf:  # an open doorway: just the gap, so the image agrees with the "|" label
+            continue
         # leaf + quarter arc, hinge and swing side alternate deterministically
         hs = 1 if (i + seed) % 2 == 0 else -1
         ss = 1 if ((i + seed) // 2) % 2 == 0 else -1

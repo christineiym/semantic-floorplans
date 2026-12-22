@@ -26,7 +26,7 @@ import re
 from collections import defaultdict
 from xml.dom import minidom
 
-from shapely.geometry import Polygon
+from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -63,11 +63,12 @@ def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2
               touch_tol: float = 3.0, min_open_len: float = 20.0,
               probe_offsets=(4, 10, 20, 35), drop_classes=NON_NAVIGABLE_CLASSES,
               nested_max_frac: float = 0.10, isolated_max_frac: float = 0.02,
-              drop_unannotated_exterior: bool = True) -> FloorGraph:
+              drop_unannotated_exterior: bool = True, min_visible_frac: float = 0.5) -> FloorGraph:
     doc = minidom.parse(path)
     floor_ids: dict = {}
     spaces, barriers, doors = [], defaultdict(list), []
     external = defaultdict(list)  # "Wall External" polygons per floor
+    image_box = box(0, 0, width, height)
     warnings = []
 
     for g in doc.getElementsByTagName("g"):
@@ -97,6 +98,21 @@ def parse_svg(path: str, width: float, height: float, *, simplify_tol: float = 2
             if poly is None:
                 warnings.append(f"skipped degenerate space {room_cls}")
                 continue
+            # Some annotations run past the image edge (a terrace beyond the crop) or lie
+            # wholly outside it. Keep only what the image shows.
+            if not image_box.contains(poly):
+                visible = poly.intersection(image_box)
+                if visible.area < min_visible_frac * poly.area:
+                    warnings.append(f"dropped {room_cls} space mostly outside the image "
+                                    f"({visible.area / poly.area:.0%} visible)")
+                    continue
+                if isinstance(visible, MultiPolygon) or visible.geom_type == "GeometryCollection":
+                    visible = max((p for p in getattr(visible, "geoms", []) if p.area > 0), key=lambda p: p.area)
+                poly = clean_polygon(visible, simplify_tol)
+                if poly is None:
+                    warnings.append(f"skipped degenerate space {room_cls} after clipping to the image")
+                    continue
+                warnings.append(f"clipped {room_cls} space to the image")
             spaces.append({"cls": room_cls, "poly": poly, "floor": _floor_of(g, floor_ids)})
 
     # ---- Undefined spaces nested inside another space are obstacles drawn as

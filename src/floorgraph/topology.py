@@ -15,8 +15,15 @@ from shapely.geometry.polygon import orient
 from floorgraph.schema import DIRECTIONS, Side
 
 
-def clean_polygon(poly, simplify_tol: float = 2.0, collinear_deg: float = 8.0) -> Polygon | None:
-    """Make valid, keep the largest part, simplify, orient clockwise-on-screen, drop collinear vertices."""
+def clean_polygon(poly, simplify_tol: float = 2.0, collinear_deg: float = 8.0, open_px: float = 2.0) -> Polygon | None:
+    """Make valid, keep the largest part, remove slivers, simplify, orient clockwise-on-screen,
+    drop collinear vertices and spike tips.
+
+    `open_px`: a morphological opening (shrink, then grow back with square corners) removes
+    slivers narrower than 2 * open_px. Real annotations have doubled edges a fraction of a pixel
+    apart; when the ring starts at such a sliver's tip, simplification cannot drop it (it keeps
+    a ring's first point) and the room gets a fake side.
+    """
     if poly is None or poly.is_empty:
         return None
     if not poly.is_valid:
@@ -26,6 +33,14 @@ def clean_polygon(poly, simplify_tol: float = 2.0, collinear_deg: float = 8.0) -
     if poly.is_empty or poly.area < 1:
         return None
     poly = Polygon(poly.exterior)  # rooms are treated as hole-free for side ordering
+    if open_px > 0:
+        opened = poly.buffer(-open_px, join_style=2).buffer(open_px, join_style=2)
+        if isinstance(opened, MultiPolygon):
+            opened = max(opened.geoms, key=lambda g: g.area)
+        if opened.is_empty or opened.area < 0.2 * poly.area:
+            return None  # the whole space is a sliver (seen: 1 px wide triangles annotated as spaces)
+        if opened.area > 0.8 * poly.area:
+            poly = Polygon(opened.exterior)
     if simplify_tol > 0:
         simplified = poly.simplify(simplify_tol, preserve_topology=True)
         if simplified.is_valid and not simplified.is_empty and simplified.area > 0.5 * poly.area:
@@ -71,7 +86,8 @@ def _drop_collinear(pts, deg):
                 changed = True
                 break
             cos = max(-1.0, min(1.0, (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2)))
-            if math.degrees(math.acos(cos)) < deg:
+            turn = math.degrees(math.acos(cos))
+            if turn < deg or turn > 180 - deg:  # straight on, or a spike that doubles back
                 pts.pop(i)
                 changed = True
                 break

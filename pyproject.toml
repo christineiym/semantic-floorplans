@@ -13,6 +13,7 @@ dependencies = ["sightline", "numpy", "pandas", "shapely>=2.0", "scipy", "cairoc
 
 [project.optional-dependencies]
 openrouter = ["openai"]
+tokenize = ["transformers>=4.57", "torch"]   # scripts/token_lengths.py and sft --max-tokens
 test = ["pytest"]
 
 [tool.pytest.ini_options]

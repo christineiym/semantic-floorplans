@@ -116,7 +116,20 @@ Generation options:
 
 The same CubiCasa sample is used for both render styles, so the style comparison is paired.
 
-**Fine-tuning data:** run `generate --split train --styles original --reps 100000 --out runs/train`, then `sft --out runs/train`. This writes `messages` + `images` JSONL, which LLaMA-Factory and ms-swift accept.
+**Fine-tuning data:**
+
+```bash
+python scripts/run_benchmark.py export-train --root data/cubicasa5k --split train --out runs/train
+python scripts/run_benchmark.py sft --out runs/train --max-tokens 6144 --tokenizer <Qwen3.5 tokenizer folder or hub id>
+python scripts/check_sft.py runs/train/sft.jsonl
+```
+
+- `export-train` walks every non-excluded sample of the split, unlike `generate`, which caps each bin to the smallest one. It renders each sample in every style and every augmentation. The augmentations are rotation by 90°, 180° and 270°, and a left–right mirror, all applied to `model.svg` (the image is transformed to match), and the result is parsed again. Labels are therefore always recomputed from the transformed geometry, never carried over.
+- `sft` writes `messages` + `images` JSONL, which LLaMA-Factory and ms-swift accept.
+  - The targets add `type_confidence`: 1.0 for annotated types, and 0.3 for rooms that are `unknown` in ground truth. Those train as generic `room`s, with their ids renamed to match.
+  - `--max-tokens` drops records whose prompt + image + answer would exceed the limit; they're listed in `sft.jsonl.dropped.json`. Truncating them would teach the model to stop mid-JSON.
+- Room polygons are clipped to the image, and a room less than half visible is dropped.
+- See [reports/training_data.md](reports/training_data.md) for the numbers.
 
 **Checking the parser on real data:** `python -m floorgraph.viz <sample folder> overlay.png`.
 

@@ -16,8 +16,8 @@ End-to-end CLI.
   #    visual type and confidence for every matched room; .bl files for predictions)
   python scripts/run_benchmark.py grade --out runs/test --model oracle:0.2
 
-  # fine-tuning data from the train split
-  python scripts/run_benchmark.py generate --root /data/cubicasa5k --split train --reps 100000 --styles original --out runs/train
+  # fine-tuning data: every train sample x {original, clean} x {id, r90, r180, r270, mirror}
+  python scripts/run_benchmark.py export-train --root /data/cubicasa5k --split train --out runs/train
   python scripts/run_benchmark.py sft --out runs/train
 """
 import argparse
@@ -125,9 +125,16 @@ def cmd_grade(a):
         print(summ)
 
 
+def cmd_export_train(a):
+    from floorgraph.export import export_train
+    export_train(a.root, a.split, a.out, augments=a.augments.split(","), styles=a.styles.split(","),
+                 max_side=a.max_side, exclude=load_exclusions(a.exclude), limit=a.limit, workers=a.workers)
+
+
 def cmd_sft(a):
     from floorgraph.sft import export_sft
-    n = export_sft(os.path.join(a.out, "items.csv"), os.path.join(a.out, "sft.jsonl"))
+    n = export_sft(os.path.join(a.out, "items.csv"), os.path.join(a.out, "sft.jsonl"),
+                   max_tokens=a.max_tokens, tokenizer=a.tokenizer)
     print(f"wrote {n} examples to {os.path.join(a.out, 'sft.jsonl')}")
 
 
@@ -150,7 +157,16 @@ def main():
     s.add_argument("--end", type=int, default=None); s.set_defaults(f=cmd_run)
     s = sub.add_parser("grade"); s.add_argument("--out", required=True); s.add_argument("--model", required=True)
     s.add_argument("--iou", type=float, default=0.5); s.set_defaults(f=cmd_grade)
-    s = sub.add_parser("sft"); s.add_argument("--out", required=True); s.set_defaults(f=cmd_sft)
+    s = sub.add_parser("export-train", help="every sample of a split, all styles and augmentations (training data)")
+    s.add_argument("--root", required=True); s.add_argument("--split", default="train"); s.add_argument("--out", required=True)
+    s.add_argument("--augments", default="id,r90,r180,r270,mx"); s.add_argument("--styles", default="original,clean")
+    s.add_argument("--max-side", type=int, default=1024); s.add_argument("--limit", type=int, default=None)
+    s.add_argument("--workers", type=int, default=None)
+    s.add_argument("--exclude", default=DEFAULT_EXCLUSIONS); s.set_defaults(f=cmd_export_train)
+    s = sub.add_parser("sft"); s.add_argument("--out", required=True)
+    s.add_argument("--max-tokens", type=int, default=None, help="drop records longer than this (needs --tokenizer)")
+    s.add_argument("--tokenizer", default=None, help="folder or hub id of the fine-tuning model's tokenizer")
+    s.set_defaults(f=cmd_sft)
     a = p.parse_args()
     a.f(a)
 

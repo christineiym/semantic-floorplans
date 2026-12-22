@@ -97,3 +97,56 @@ def test_square_door_uses_parent_wall_axis(tmp_path):
     doors = [e for e in g.edges if e.kind == "door"]
     assert len(doors) == 1, g.warnings
     assert {doors[0].a, doors[0].b} == {"room_1", "outdoor_1"}
+
+
+# Some real annotations run past the image edge (high_quality/10392: rooms beyond the
+# right edge; colorful/9192: a terrace beyond the left edge). Room polygons are clipped to
+# the image, and a room less than half visible is dropped: the model cannot see it.
+OFF_IMAGE_SVG = """<svg><g class="Model"><g class="Floor">
+<g class="Space Kitchen"><polygon points="0,0 200,0 200,200 0,200 "/></g>
+<g class="Space Outdoor"><polygon points="210,0 330,0 330,200 210,200 "/></g>
+<g class="Space Bedroom"><polygon points="290,0 500,0 500,200 290,200 "/></g>
+</g></g></svg>"""
+
+
+def test_rooms_are_clipped_to_the_image(tmp_path):
+    from floorgraph.cubicasa import parse_svg
+    p = tmp_path / "model.svg"
+    p.write_text(OFF_IMAGE_SVG)
+    g = parse_svg(str(p), 300, 220)          # image is 300 px wide
+    by_cls = {n.cubicasa_class: n for n in g.nodes}
+    assert set(by_cls) == {"Kitchen", "Outdoor"}   # bedroom is 5% visible: dropped
+    assert max(x for x, _ in by_cls["Outdoor"].polygon) <= 300  # outdoor clipped at the edge
+    assert any("mostly outside the image" in w for w in g.warnings)
+
+
+# high_quality_architectural/14120, "Space Entry Lobby": the top edge is doubled, a sliver
+# 0.19 px thick and 221 px long, and the ring starts at the sliver's tip. Douglas-Peucker
+# always keeps a ring's first point, so the tip survived simplification and became a spike:
+# a fake side lying on top of another. 3.5% of real rooms had such spikes. A 2 px
+# morphological opening removes them.
+SLIVER_ENTRY = [(433.83, 670.74), (212.08, 670.74), (212.08, 850.12), (19.42, 850.12), (19.42, 670.55),
+                (433.83, 670.55)]
+
+
+def test_sliver_spike_is_removed():
+    from floorgraph.topology import build_sides
+    cleaned = clean_polygon(Polygon(SLIVER_ENTRY))
+    assert cleaned is not None and cleaned.is_valid
+    xs, _ = zip(*cleaned.exterior.coords)
+    assert max(xs) < 213, list(cleaned.exterior.coords)  # the sliver to x=433 is gone
+    assert len(build_sides(cleaned)) == 4
+
+
+def test_opening_keeps_real_corners_and_small_rooms():
+    l_room = Polygon([(0, 0), (100, 0), (100, 40), (40, 40), (40, 100), (0, 100)])
+    cleaned = clean_polygon(l_room)
+    assert len(cleaned.exterior.coords) - 1 == 6
+    assert abs(cleaned.area - l_room.area) < 1
+    closet = Polygon([(0, 0), (12, 0), (12, 12), (0, 12)])
+    assert abs(clean_polygon(closet).area - 144) < 1
+
+
+# high_quality_architectural/6165: an "Undefined" space that is a 1 px wide triangle.
+def test_sliver_space_is_degenerate():
+    assert clean_polygon(Polygon([(432.65, 881.94), (431.72, 881.94), (432.65, 824.16)])) is None

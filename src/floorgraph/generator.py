@@ -35,6 +35,40 @@ from floorgraph.schema import FloorGraph
 DIFFICULTY_BINS = {"small": (1, 8), "medium": (9, 13), "large": (14, 10_000)}
 
 
+def write_example(svg_path: str, png_path: str, g: FloorGraph, *, style: str, max_side: int, image_path: str,
+                  gt_path: str, building: str, transpose=None) -> str:
+    """Render one input image and write its ground truth (task JSON, full graph, .bl).
+
+    style "original" downsizes CubiCasa's PNG; "clean" redraws walls and doors from the SVG.
+    `transpose` (a PIL Image.Transpose) is applied to the original PNG after downsizing, for
+    augmented samples whose SVG (and so `g`) was already transformed; the clean style renders
+    from the transformed SVG directly and ignores it.
+    """
+    if style == "clean":
+        render_svg(svg_path, int(g.width), int(g.height), image_path, max_side=max_side)
+    else:
+        with Image.open(png_path) as im:
+            im = im.convert("RGB")
+            s = max_side / max(im.size)
+            im = im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
+            if transpose is not None:
+                im = im.transpose(transpose)
+            im.save(image_path)
+    task = g.to_task()
+    with open(gt_path, "w") as fh:
+        json.dump(task, fh)
+    with open(gt_path.replace(".json", ".graph.json"), "w") as fh:
+        fh.write(g.to_json())
+    with open(gt_path.replace(".json", ".bl"), "w") as fh:
+        fh.write(task_to_buildlang(task, building=building))
+    return image_path
+
+
+def difficulty_of(n_rooms: int, bins=None) -> str | None:
+    bins = bins or DIFFICULTY_BINS
+    return next((k for k, (lo, hi) in bins.items() if lo <= n_rooms <= hi), None)
+
+
 def default_characteristics():
     return {
         FIELD_DEFAULT: [DiscreteRangeCharacteristic("max_side", 512, 2048, 256, default=1024, scope=SCOPE_IMAGE)],
@@ -142,19 +176,7 @@ class CubiCasaGenerator(Generator):
         os.makedirs(os.path.dirname(image_path), exist_ok=True)
         os.makedirs(os.path.dirname(gt_path), exist_ok=True)
 
-        if info.get("render_style", "original") == "clean":
-            render_svg(os.path.join(folder, "model.svg"), int(g.width), int(g.height), image_path, max_side=max_side)
-        else:
-            with Image.open(os.path.join(folder, "F1_scaled.png")) as im:
-                im = im.convert("RGB")
-                s = max_side / max(im.size)
-                im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS).save(image_path)
-
-        task = g.to_task()
-        with open(gt_path, "w") as fh:
-            json.dump(task, fh)
-        with open(gt_path.replace(".json", ".graph.json"), "w") as fh:
-            fh.write(g.to_json())
-        with open(gt_path.replace(".json", ".bl"), "w") as fh:
-            fh.write(task_to_buildlang(task, building=f"sample_{info['base_filename']}"))
+        write_example(os.path.join(folder, "model.svg"), os.path.join(folder, "F1_scaled.png"), g,
+                      style=info.get("render_style", "original"), max_side=max_side, image_path=image_path,
+                      gt_path=gt_path, building=f"sample_{info['base_filename']}")
         return image_path

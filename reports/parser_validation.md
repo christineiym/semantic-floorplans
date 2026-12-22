@@ -210,3 +210,29 @@ python scripts/check_sides.py  --root data/cubicasa5k
 python -m floorgraph.viz data/cubicasa5k/high_quality/14892 overlay.png
 pytest tests   # 62 passed
 ```
+
+## Addendum (Phase 3, 2026-12-22): rooms outside the image, and misalignment
+
+The full check of the training records found room coordinates outside 0–1000 in 1,750 records, from 210 samples. Two causes:
+
+- **Overhang.** The annotation lines up, but a terrace, garage or extra room runs past the image edge, or lies wholly outside it.
+  - **Fix:** room polygons are now clipped to the image, and a room less than half visible is dropped, with a warning. A model can't output what it can't see.
+  - **Scale:** 189 rooms clipped, 113 dropped. Test: `test_rooms_are_clipped_to_the_image`.
+- **Misalignment.** The whole annotation is shifted relative to the image.
+  - **Detection:** a new check, `scripts/check_alignment.py`, slides each sample's wall outlines ±24 px over the image's ink. The best match sits within 3 px of zero offset in 4,908 of 5,000 samples.
+  - **Excluded:** samples whose best match is at least 8 px away and whose zero-offset match is below 0.75 of the best. That's 6 train samples (4884, 5687, 10392, 20107, 5756, 8002), and I confirmed each by eye.
+  - **Not misaligned:** sheets with a large offset but a ratio of 0.78 or more, like 6699, 4064 and 1740. Their walls sit on the ink, and the shift is just line width. Saturated scans, where everything is ink, can't be judged by this test and aren't counted as misaligned.
+- **One more exclusion follows from clipping:** validation sample 5625 now has 5 doors leading into rooms that were dropped as off-image.
+
+**The exclusion list is now 55** (42 train, 8 val, 5 test): the 48 approved at Checkpoint A, plus 6 misaligned, plus 5625. `scripts/make_exclusions.py` rebuilds it from `data/parse_stats.csv` and `data/alignment.csv`.
+
+**Spikes from slivers.** A hand check of training records found rooms with a fake side lying on top of another.
+- **Cause:** real outlines with doubled edges a fraction of a pixel apart (the room in `high_quality_architectural/14120` has one 0.19 px thick and 221 px long). Douglas–Peucker can't drop such a sliver when the ring starts at its tip, because it always keeps a ring's first point.
+- **Scale:** 2,112 rooms (3.5%) had spikes like this.
+- **Fix:** `clean_polygon` now applies a 2 px morphological opening, removes vertices where the outline doubles back, and treats a space that is entirely a sliver as degenerate (326 one-pixel-wide "rooms" dropped).
+- **Result:** 4 rooms with spikes remain out of 59,232. Tests: `test_sliver_spike_is_removed`, `test_opening_keeps_real_corners_and_small_rooms`, `test_sliver_space_is_degenerate`.
+
+**Augmentation consistency** (`scripts/check_augment.py`, 200 real plans × 4 transforms):
+- Rooms, edges and edge kinds are identical in every case.
+- Clockwise neighbour order is preserved in all 9,260 rooms (reversed for the mirror, as it should be).
+- In 8 rooms (0.09%), the side directions differ by one short extra side. Douglas–Peucker depends on where a ring starts, so a 3 px step in a wall can survive in one orientation and not another. That's a few pixels of geometry per affected room, and I left it alone.
