@@ -141,3 +141,7 @@ A connection only needs to be listed by one of the two rooms it joins to count. 
 
 - **Hard dependency on both extras.** `sightline.models` imports `ollama` and `openai` in the class bodies, so `from sightline.models import Model` fails unless both are installed. Moving those imports into `__init__` would make the extras truly optional.
 - **Row multiplication with random characteristics.** In `Generator.generate_image_metadata`, each image-scoped *random* characteristic draws `expected_total` values. The code then takes the product and loops over all of them for every systematic combination. With 2 systematic values, 3 reps and 1 random characteristic, it produced 36 rows instead of 6. `CubiCasaGenerator` uses no image-scoped random characteristics, so it isn't affected.
+
+## License
+
+The code is MIT-licensed (see [LICENSE](LICENSE)). CubiCasa5K is CC BY-NC 4.0, so the data and everything derived from it (rendered images, ground truth, fine-tuning data, trained weights) are for **non-commercial research use only** and must cite Kalervo et al. 2019. See [NOTICE](NOTICE).

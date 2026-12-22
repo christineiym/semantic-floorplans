@@ -1,0 +1,23 @@
+Data notice
+
+The code in this repository is MIT-licensed (see LICENSE). The data it is
+built to process is not.
+
+CubiCasa5K
+  Kalervo, A., Ylioinas, J., Häikiö, M., Karhu, A., & Kannala, J. (2019).
+  CubiCasa5K: A Dataset and an Improved Multi-Task Model for Floorplan
+  Image Analysis. In Scandinavian Conference on Image Analysis (SCIA 2019),
+  pp. 28-40. https://doi.org/10.1007/978-3-030-20205-7_3
+  Source: https://zenodo.org/records/2613548
+  License: Creative Commons Attribution-NonCommercial 4.0 International
+  (CC BY-NC 4.0), https://creativecommons.org/licenses/by-nc/4.0/
+
+CubiCasa5K and everything derived from it are for non-commercial research
+use only, and must cite the paper above. This includes the rendered images,
+ground-truth graphs, .bl files, fine-tuning data, and any model weights or
+adapters trained on it. None of it is covered by the MIT license, and none
+of it is included in this repository.
+
+buildLang (https://github.com/polaris-maps/buildLang) is GPL-3.0. This
+repository does not include its code. tools/validate_buildlang.sh only runs a
+separately installed checkout.
