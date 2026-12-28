@@ -19,6 +19,10 @@ def report(status, what, detail=""):
 
 def main():
     report("PASS" if sys.version_info[:2] == (3, 12) else "WARN", "python", sys.version.split()[0])
+    import sysconfig
+    inc = os.path.join(sysconfig.get_paths()["include"], "Python.h")
+    report("PASS" if os.path.exists(inc) else "FAIL", "Python C headers (Triton compiles against them)",
+           inc if os.path.exists(inc) else "missing: this .venv uses a system Python. Fix: rm -rf .venv && ./setup.sh")
     try:
         import torch
     except Exception as e:
