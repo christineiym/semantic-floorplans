@@ -17,6 +17,41 @@ def report(status, what, detail=""):
     print(f"[{status}] {what}" + (f": {detail}" if detail else ""), flush=True)
 
 
+def check_data(here):
+    """If the training data is unpacked, check it is complete (record checksums, every image present)."""
+    import hashlib
+    import json
+    man_path = os.path.join(here, "data", "MANIFEST.json")
+    if not os.path.exists(man_path):
+        report("WARN", "training data", "not unpacked yet (only needed for training)")
+        return
+    man = json.load(open(man_path))
+    for rel, info in man["files"].items():
+        p = os.path.join(here, rel)
+        if not os.path.exists(p):
+            report("FAIL", rel, "missing"); continue
+        h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        if h != info["sha256"]:
+            report("FAIL", rel, "checksum mismatch: the copy is damaged; copy and unpack the data again"); continue
+        base = os.path.dirname(p)
+        missing = 0
+        n = 0
+        with open(p) as fh:
+            for line in fh:
+                if line.strip():
+                    n += 1
+                    for img in json.loads(line)["images"]:
+                        missing += not os.path.exists(os.path.join(base, img))
+        report("FAIL" if missing else "PASS", rel, f"{n} records" + (f", {missing} images MISSING" if missing else ", all images present"))
+    for split in ["val", "test"]:
+        p = os.path.join(here, "data", split, "items.csv")
+        if os.path.exists(p):
+            import csv
+            rows = list(csv.DictReader(open(p)))
+            missing = sum(not os.path.exists(os.path.join(here, "data", split, r["image"])) for r in rows)
+            report("FAIL" if missing else "PASS", f"data/{split}/items.csv", f"{len(rows)} images" + (f", {missing} MISSING" if missing else ""))
+
+
 def main():
     report("PASS" if sys.version_info[:2] == (3, 12) else "WARN", "python", sys.version.split()[0])
     import sysconfig
@@ -91,6 +126,7 @@ def main():
         d = os.path.join(here, "models", m)
         n = len([f for f in os.listdir(d) if f.endswith(".safetensors")]) if os.path.isdir(d) else 0
         report("PASS" if n else "WARN", f"model {m}", "downloaded" if n else "not downloaded yet (download_models.sh)")
+    check_data(here)
     print("\nALL REQUIRED CHECKS PASSED" if ok else "\nSOME CHECKS FAILED (see FAIL lines above)")
 
 

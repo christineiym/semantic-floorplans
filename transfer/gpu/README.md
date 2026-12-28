@@ -1,4 +1,6 @@
-# Floor-plan VLM: GPU probe
+# Floor-plan VLM: GPU probe and training
+
+**Training (4B, one epoch): jump to [Training](#training).** The probe sections below were the first step.
 
 This folder tests whether this machine's GPU can fine-tune the floor-plan model, and how long a full run would take. It tries two setups:
 
@@ -78,9 +80,114 @@ cp probe_summary.txt probe_summary_r32.txt
 
 - `probe.py`: the probe.
 - `train_lora.py`: the trainer. The probe uses the same code, so its numbers apply to the real run.
+- `train.sh`, `stop.sh`, `status.sh` (with `status.py`), `smoke_test.sh`, `_run_training.sh`: start, stop and monitor training.
+- `predict.py`, `predict.sh`: write answers in the grader's format.
 - `check_env.py`: environment checks.
 - `setup.sh`, `requirements.txt`, `download_models.sh`: installation, with pinned versions and model revisions.
 - `probe_data/`: 15 training examples, chosen by length, and 2 validation images. `stats.json` holds the size of a full training epoch (41,450 examples, 114M tokens), which the probe uses to project training time.
+
+## Training
+
+Training uses Qwen3.5-4B, loaded in 4-bit, for 1 epoch over 41,450 examples. That's 2,591 optimizer steps of 16 examples each, and it takes **about 28–30 hours** on the RTX 3080. It runs in the background: you can close the terminal or log out, and `./status.sh` shows how it's going at any time.
+
+### 1. Unpack (in the existing `floorplan_gpu_probe` folder)
+
+Copy `floorplan_code.tar.gz` (small) and `floorplan_data.tar` (about 7.4 GB) to your home folder. Then:
+
+```bash
+cd ~/floorplan_gpu_probe
+tar xzf ~/floorplan_code.tar.gz      # new scripts; replaces the probe's copies
+tar xf ~/floorplan_data.tar          # creates data/ (about 7.4 GB)
+rm ~/floorplan_data.tar              # frees 7.4 GB once unpacked
+rm -rf models/qwen3.5-2b             # optional: frees 4.6 GB (only the 4B model is used)
+.venv/bin/python check_env.py        # the data lines at the end should all say PASS
+```
+
+### 2. Smoke test (5–10 minutes)
+
+```bash
+./smoke_test.sh
+```
+
+This runs the real code on 48 examples: it trains, saves a checkpoint, resumes from it and writes one answer. It must end with **`SMOKE TEST PASSED`**. If it doesn't, send me its output before starting the long run.
+
+### 3. Start training
+
+```bash
+./train.sh
+```
+
+The first step takes about a minute while the GPU kernels compile. After that, each optimizer step takes about 35–40 seconds.
+
+### 4. Check on it
+
+```bash
+./status.sh                # once
+watch -n 60 ./status.sh    # refresh every minute (Ctrl-C to leave; training keeps going)
+```
+
+`status.sh` shows:
+
+- **Status:** RUNNING, FINISHED, STOPPED, FAILED, or NOT RUNNING (it ended without finishing).
+- **A progress bar**, the step number, the time left and the expected finish time.
+- **The training loss trend.** It should drift down from about 0.4. Single readings are noisy.
+- **Validation loss** every 200 steps (about every 2 hours). The checkpoint with the lowest validation loss is kept as `best_val_loss`.
+- **The last checkpoint** (saved every 50 steps, about every 30 minutes). That's how far back you lose progress if something crashes.
+- **GPU** use, memory and temperature, and free disk space.
+- **If something went wrong:** the error, the last lines of the log and what to do.
+
+A desktop notification also pops up when training finishes or fails, if your desktop supports it.
+
+| What you see | What it means / what to do |
+|---|---|
+| `RUNNING` | All fine. |
+| `WARNING: no progress for over 20 minutes` | It may be stuck. Look at the log lines. If nothing moves, run `./stop.sh --now`, then `./train.sh`. |
+| `NOT RUNNING (it ended without finishing...)` | A crash, reboot, power cut or kill. Run `./train.sh`: it resumes from the last checkpoint. |
+| `FAILED` with "loss became NaN" | Don't resume. Send `runs/lora_4b/status.json` and `runs/lora_4b/train.log`. |
+| `FAILED`, anything else | Run `./train.sh` once to resume. If it fails the same way again, send those two files. |
+| `Skipped examples: N` | A few examples ran out of GPU memory and were skipped; this is logged. Training stops by itself if more than 50 are skipped. |
+| `Free disk ... WARNING` | Free some space. Checkpoints need about 2 GB at a time, plus 0.5 GB for each kept copy. |
+| After a reboot | Log in and run `./train.sh`. |
+
+The computer must not go to sleep while training. `train.sh` blocks sleep automatically when the system allows it. If the log starts with `WARNING: could not block sleep`, turn off automatic sleep in the power settings for the duration.
+
+Light desktop use is fine. Avoid games and other GPU-heavy programs: they compete for the GPU's 10 GB.
+
+### Stop and resume
+
+```bash
+./stop.sh        # finishes the current step, saves a checkpoint, exits (can take a few minutes)
+./train.sh       # resumes from the last checkpoint
+```
+
+### 5. Write the answers (after training finishes)
+
+```bash
+./predict.sh     # best checkpoint: 60 validation images (~1.5 h), then 150 test images (~4 h)
+./status.sh      # shows prediction progress too
+```
+
+If prediction stops partway, run `./predict.sh` again: it continues where it left off. To stop it: `./stop.sh predict`.
+
+Optionally, `./predict.sh base` writes the untuned model's answers on the validation images (about 1.5 h or more) for comparison.
+
+### 6. Send back
+
+These are small files; the trained adapters stay on this machine:
+
+```
+preds/val_best.csv  preds/test_best.csv  (and preds/val_base.csv if you ran it)
+runs/lora_4b/log.jsonl  runs/lora_4b/status.json  runs/lora_4b/trainer_state.json  runs/lora_4b/train_*.log
+```
+
+### Where things are
+
+- `runs/lora_4b/latest/`: the most recent checkpoint (adapter plus optimizer state; the resume point).
+- `runs/lora_4b/best_val_loss/`: the adapter with the lowest validation loss. `predict.sh` uses it.
+- `runs/lora_4b/step_000400/`, `step_000800/` and so on: permanent copies every 400 steps (about 0.5 GB each).
+- `runs/lora_4b/log.jsonl`: every progress line and validation loss.
+- `runs/lora_4b/train.log`: the full output of the latest start.
+- `runs/lora_4b/DONE` or `runs/lora_4b/FAILED`: end markers. `FAILED` contains the traceback.
 
 ## License
 
