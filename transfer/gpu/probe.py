@@ -43,22 +43,22 @@ DEV = os.environ.get("FLOORPLAN_DEVICE", "cuda")  # "mps" only for a dry run of 
 
 def sync():
     if DEV == "cuda":
-        sync()
+        torch.cuda.synchronize()
     elif DEV == "mps":
         torch.mps.synchronize()
 
 
 def mem_now():
-    return mem_now() if DEV == "cuda" else torch.mps.current_allocated_memory()
+    return torch.cuda.memory_allocated() if DEV == "cuda" else torch.mps.current_allocated_memory()
 
 
 def mem_peak():
-    return mem_peak() if DEV == "cuda" else torch.mps.driver_allocated_memory()
+    return torch.cuda.max_memory_allocated() if DEV == "cuda" else torch.mps.driver_allocated_memory()
 
 
 def reset_peak():
     if DEV == "cuda":
-        reset_peak()
+        torch.cuda.reset_peak_memory_stats()
 
 
 def free_cache():
