@@ -24,6 +24,11 @@ Per image:
   side_count_abs_err           |#sides predicted - #sides true| over matched rooms
   link_symmetry                share of predicted room-room links listed from both rooms
 
+Cut-off answers (generation stopped before the JSON closed: finish_reason "length" when the output
+CSV has that column, else an unbalanced top-level {...}) get no credit: they are graded as an empty
+answer, flagged in the `cut_off` column, counted in the summary's `cut_off` rate, and written in full
+to a separate CSV (`cutoff_csv`) for inspection. No partial salvage.
+
 A connection is listed on both rooms it joins; the edge count for a pair is the
 larger of the two rooms' mention counts, so listing it once is not penalized.
 Direction and order are scored only for neighbors that appear exactly once around
@@ -53,6 +58,34 @@ METRICS = ["parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", 
 
 
 # ---------------- parsing / validation ----------------
+def is_cut_off(raw: str, finish_reason=None) -> bool:
+    """True if the answer was cut off mid-JSON: the generator reported finish_reason 'length', or the
+    first '{' opens an object that is never closed (string-aware bracket count)."""
+    if isinstance(finish_reason, str) and finish_reason.strip().lower() == "length":
+        return True
+    start = raw.find("{")
+    if start < 0:
+        return False  # no JSON at all: a different failure, graded as unparseable
+    depth, in_str, esc = 0, False, False
+    for ch in raw[start:]:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+            if depth == 0:
+                return False
+    return True
+
+
 def validate_task(obj) -> tuple[dict, int]:
     """Keep well-formed rooms; return (task, n_dropped)."""
     rooms_in = obj.get("rooms") if isinstance(obj, dict) else None
@@ -274,30 +307,40 @@ class FloorGraphGrader(Grader):
         self.iou_threshold = iou_threshold
 
     def grade(self, model_output_csv, ground_truth_csv=None, out_csv: str | None = None,
-              summary_csv: str | None = None, id_column: str = "img_index", rooms_csv: str | None = None):
+              summary_csv: str | None = None, id_column: str = "img_index", rooms_csv: str | None = None,
+              cutoff_csv: str | None = None):
         gt_df = pd.read_csv(ground_truth_csv).drop_duplicates("img_index")
         out = pd.read_csv(model_output_csv)
         out = out.drop_duplicates("id", keep="last")  # run_test appends; keep the latest answer per item
         by_id = {int(r["id"]): r for _, r in out.iterrows()}
-        rows, room_rows = [], []
+        rows, room_rows, cut_rows = [], [], []
         for _, g in gt_df.iterrows():
             with open(g["gt_path"]) as fh:
                 gt = json.load(fh)
             resp = by_id.get(int(g[id_column]))
             raw = "" if resp is None or pd.isna(resp["raw_response"]) else str(resp["raw_response"])
-            obj = Grader.response_to_JSON_object(raw) if raw else {}
+            fr = resp.get("finish_reason") if resp is not None else None
+            cut = bool(raw) and is_cut_off(raw, None if fr is None or pd.isna(fr) else fr)
+            obj = Grader.response_to_JSON_object(raw) if raw and not cut else {}
             pred, dropped = validate_task(obj)
+            if cut:
+                cut_rows.append({"img_index": int(g["img_index"]), "sample_id": g["sample_id"],
+                                 "difficulty": g["difficulty"], "render_style": g["render_style"],
+                                 "n_gt_rooms": len(gt["rooms"]), "response_chars": len(raw), "raw_response": raw})
             m = grade_pair(pred, gt, self.iou_threshold)
             if rooms_csv:
                 room_rows += [{"img_index": int(g["img_index"]), "sample_id": g["sample_id"], **rec}
                               for rec in room_records(pred, gt, self.iou_threshold)]
             m.update(img_index=int(g["img_index"]), sample_id=g["sample_id"], difficulty=g["difficulty"],
-                     render_style=g["render_style"], answered=resp is not None, invalid_rooms=dropped)
+                     render_style=g["render_style"], answered=resp is not None, invalid_rooms=dropped, cut_off=float(cut))
             rows.append(m)
         res = pd.DataFrame(rows)
         if rooms_csv:
             pd.DataFrame(room_rows, columns=["img_index", "sample_id", "gt_id", "gt_type", "pred_id", "pred_type",
                                              "type_confidence", "iou"]).to_csv(rooms_csv, index=False)
+        if cutoff_csv:
+            pd.DataFrame(cut_rows, columns=["img_index", "sample_id", "difficulty", "render_style", "n_gt_rooms",
+                                            "response_chars", "raw_response"]).to_csv(cutoff_csv, index=False)
         if out_csv:
             res.to_csv(out_csv, index=False)
         summ = summarize(res)
@@ -314,5 +357,7 @@ def summarize(res: pd.DataFrame) -> pd.DataFrame:
         row = {"difficulty": d, "render_style": s, "n": len(g)}
         for k in METRICS:
             row[k] = g[k].mean(skipna=True)
+        if "cut_off" in g:
+            row["cut_off"] = g["cut_off"].mean()
         rows.append(row)
     return pd.DataFrame(rows)

@@ -106,6 +106,7 @@ Each command writes the following into `runs/test/`:
 | `graded_<model>.csv` | Metrics for each image. |
 | `summary_<model>.csv` | Metrics averaged by difficulty × render style. |
 | `rooms_<model>.csv` | One row per matched room: ground-truth type, the model's visual type, `type_confidence` and IoU. |
+| `cutoff_<model>.csv` | Answers cut off before the JSON closed (token cap hit, usually a repetition loop), in full. They get no credit: graded as empty answers, flagged in `graded_<model>.csv` as `cut_off`. |
 | `pred_<model>/` | Each prediction as JSON and as `.bl`. |
 
 Generation options:
@@ -142,6 +143,7 @@ Rooms are matched to ground truth by polygon IoU (Hungarian matching, IoU ≥ 0.
 | `room_precision/recall/f1`, `room_miou` | Room detection, and polygon quality of matched rooms. |
 | `type_acc` | Node type, over matched rooms whose ground-truth type isn't `unknown`. |
 | `type_brier`, `type_conf_mean`, `type_conf_coverage` | Calibration of `type_confidence` on those rooms, as (confidence − correct)²; the mean confidence; and the share of predicted rooms that gave a usable confidence. |
+| `cut_off` | Share of answers cut off mid-JSON. These score zero; there is no partial salvage. |
 | `edge_precision/recall/f1` | Connectivity between matched rooms and the exterior. Door vs. open is ignored here. A pair joined by two doors counts as two edges. |
 | `edge_kind_acc` | Door vs. open, over correctly found connections. |
 | `dir_acc`, `dir_acc_45` | Side direction of each correctly found connection: exact, or within 45°. |

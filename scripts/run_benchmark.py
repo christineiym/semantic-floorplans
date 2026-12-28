@@ -102,7 +102,7 @@ def cmd_run(a):
 def cmd_grade(a):
     from floorgraph.grader import FloorGraphGrader
     from floorgraph.buildlang import task_to_buildlang
-    from floorgraph.grader import validate_task
+    from floorgraph.grader import is_cut_off, validate_task
     from sightline.graders import Grader
     import pandas as pd
     slug = _slug(a.model)
@@ -110,12 +110,13 @@ def cmd_grade(a):
     res, summ = FloorGraphGrader(a.iou).grade(out_csv, os.path.join(a.out, "items.csv"),
                                              out_csv=os.path.join(a.out, f"graded_{slug}.csv"),
                                              summary_csv=os.path.join(a.out, f"summary_{slug}.csv"),
-                                             rooms_csv=os.path.join(a.out, f"rooms_{slug}.csv"))
+                                             rooms_csv=os.path.join(a.out, f"rooms_{slug}.csv"),
+                                             cutoff_csv=os.path.join(a.out, f"cutoff_{slug}.csv"))
     pred_dir = os.path.join(a.out, f"pred_{slug}")
     os.makedirs(pred_dir, exist_ok=True)
     for _, r in pd.read_csv(out_csv).drop_duplicates("id", keep="last").iterrows():
         raw = "" if pd.isna(r["raw_response"]) else str(r["raw_response"])
-        task, _ = validate_task(Grader.response_to_JSON_object(raw) if raw else {})
+        task, _ = validate_task(Grader.response_to_JSON_object(raw) if raw and not is_cut_off(raw) else {})
         base = f"{int(r['id']):05d}"
         with open(os.path.join(pred_dir, base + ".json"), "w") as fh:
             json.dump(task, fh)

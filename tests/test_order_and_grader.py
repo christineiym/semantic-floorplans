@@ -112,3 +112,40 @@ def test_noise_monotone(graph):
         f1s = [grade_pair(validate_task(corrupt(gt, p, random.Random(s)))[0], gt)["edge_f1"] for s in range(30)]
         means.append(np.nanmean(f1s))
     assert means == sorted(means, reverse=True) and means[0] == 1.0
+
+
+# ---------------- cut-off answers ----------------
+def test_is_cut_off_detects_unclosed_json():
+    from floorgraph.grader import is_cut_off
+    full = '{"rooms": [{"id": "a", "polygon": [[0,0],[1,0],[1,1]], "sides": [{"dir": "N", "links": ["}"]}]}]}'
+    assert not is_cut_off(full)
+    assert not is_cut_off("```json\n" + full + "\n```")
+    assert is_cut_off(full[:-3])                      # loop stopped by the token cap
+    assert is_cut_off('{"rooms": [{"id": "a\\"}"')      # brace inside an escaped string does not close
+    assert not is_cut_off("I cannot read this plan.")  # no JSON: unparseable, not cut off
+    assert is_cut_off(full, finish_reason="length")
+
+
+def test_cut_off_answers_get_no_credit_and_go_to_separate_file(tmp_path):
+    import json as _json
+    import pandas as pd
+    from floorgraph.grader import FloorGraphGrader
+    gt = {"rooms": [{"id": "a", "type": "bedroom", "polygon": [[0, 0], [100, 0], [100, 100], [0, 100]],
+                     "sides": [{"dir": "N", "links": []}, {"dir": "E", "links": []},
+                               {"dir": "S", "links": []}, {"dir": "W", "links": []}]}]}
+    gp = tmp_path / "gt.json"
+    gp.write_text(_json.dumps(gt))
+    pd.DataFrame([{"img_index": i, "gt_path": str(gp), "sample_id": f"s{i}", "difficulty": "small",
+                   "render_style": "clean"} for i in (0, 1)]).to_csv(tmp_path / "items.csv", index=False)
+    good = _json.dumps(gt)
+    cut = good[: len(good) - 40]  # first room complete-looking, outer object never closed
+    pd.DataFrame([{"id": 0, "raw_response": good}, {"id": 1, "raw_response": cut}]).to_csv(
+        tmp_path / "out.csv", index=False)
+    res, summ = FloorGraphGrader().grade(str(tmp_path / "out.csv"), str(tmp_path / "items.csv"),
+                                         cutoff_csv=str(tmp_path / "cut.csv"))
+    res = res.set_index("img_index")
+    assert res.loc[0, "cut_off"] == 0 and res.loc[0, "room_f1"] == 1.0
+    assert res.loc[1, "cut_off"] == 1 and res.loc[1, "room_f1"] == 0.0 and res.loc[1, "parse_ok"] == 0
+    cuts = pd.read_csv(tmp_path / "cut.csv")
+    assert list(cuts["img_index"]) == [1] and cuts.loc[0, "raw_response"] == cut
+    assert summ.loc[summ["difficulty"] == "all", "cut_off"].iloc[0] == 0.5

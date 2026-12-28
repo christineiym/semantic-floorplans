@@ -42,13 +42,14 @@ def main():
 
     with open(a.out, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["id", "raw_response", "start_time", "end_time", "prompt_tokens", "generation_tokens", "gen_tps"])
+        w.writerow(["id", "raw_response", "start_time", "end_time", "prompt_tokens", "generation_tokens", "gen_tps", "finish_reason"])
         for _, r in items.iterrows():
             t0 = time.time()
             res = generate(model, processor, prompt, image=[r["image_path"]], max_tokens=a.max_tokens, temperature=0.0)
             t1 = time.time()
             w.writerow([int(r["img_index"]), res.text, t0, t1, getattr(res, "prompt_tokens", ""),
-                        getattr(res, "generation_tokens", ""), round(getattr(res, "generation_tps", 0.0), 1)])
+                        getattr(res, "generation_tokens", ""), round(getattr(res, "generation_tps", 0.0), 1),
+                        "length" if getattr(res, "generation_tokens", 0) >= a.max_tokens else "stop"])
             fh.flush()
             print(f"img {int(r['img_index'])}: {getattr(res, 'generation_tokens', '?')} tokens in {t1 - t0:.0f}s", flush=True)
 
