@@ -8,3 +8,9 @@ __pycache__/
 .venv/
 reports/overlays/
 .venv-mlx/
+dist/
+transfer/gpu/models/
+transfer/gpu/.venv/
+transfer/gpu/probe_data/
+transfer/gpu/probe_results.json
+transfer/gpu/probe_summary.txt
