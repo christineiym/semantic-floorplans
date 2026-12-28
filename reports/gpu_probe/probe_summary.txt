@@ -1,0 +1,22 @@
+FLOORPLAN GPU PROBE
+============================================================
+GPU NVIDIA GeForce RTX 3080 (9.64 GB), torch 2.14.1+cu130 (CUDA 13.0), python 3.12.16
+transformers 5.27.1, peft 0.22.0, bitsandbytes 0.51.0, fla 0.6.2, triton 3.8.0
+full epoch: 41450 records, 114.2M tokens; longest record 6079 tokens
+
+[4b-q4]  LoRA r64
+  loaded 3.52 GB, 121.9M trainable; slow fallback ops: none
+  median record (2553 tok): 2.13 s/step, 1200.9 tok/s, peak 6.32 GB
+  projected 1 epoch: 26.4 h (1.1 days)
+  long records: 3501 tok 6.49 GB, 4201 tok 6.62 GB, 4802 tok 6.79 GB, 5403 tok 7.08 GB, 6080 tok 7.42 GB
+  longest that fit: 6080 tokens (dataset max 6079; records longer: 0.0%)
+  generation: 11.7 tok/s; answer looks like our JSON: [True, True]
+
+[2b-bf16]  LoRA r64
+  loaded 4.37 GB, 62.5M trainable; slow fallback ops: none
+  median record (2553 tok): 1.09 s/step, 2343.3 tok/s, peak 6.55 GB
+  projected 1 epoch: 13.5 h (0.6 days)
+  long records: 3501 tok 6.65 GB, 4201 tok 6.73 GB, 4802 tok 6.80 GB, 5403 tok 6.86 GB, 6080 tok 6.94 GB
+  longest that fit: 6080 tokens (dataset max 6079; records longer: 0.0%)
+  generation: 17.2 tok/s; answer looks like our JSON: [True, True]
+
