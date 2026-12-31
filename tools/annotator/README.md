@@ -2,6 +2,8 @@
 
 A local, browser-based editor for checking and correcting floor-graph answers on your own plan images. The fine-tuned model drafts each plan. You fix the rooms, types and connections; the tool saves your correction in the same format as the benchmark's ground truth. Everything stays on this Mac.
 
+**Where to put images, and the zoom/crop test:** see [HITL_FOLDERS.md](HITL_FOLDERS.md). Tiles are made by `make_crops.py` and scored by `zoom_report.py`.
+
 ## Quick start
 
 ```bash
