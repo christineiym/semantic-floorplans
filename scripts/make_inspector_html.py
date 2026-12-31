@@ -20,6 +20,9 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_results_html import edges_of, ext_point, load_task, rep_point  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
+from floorgraph.regions import grade_regions  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "reports", "inspector.html")
 MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired"), ("gpu4b_base", "Untrained 4B, strict")]
@@ -69,6 +72,41 @@ def geometry(task, W, H):
             continue
         out_edges.append({"a": a, "b": b, "kind": kind, "p": [centers[a], pb]})
     return out_rooms, out_edges
+
+
+def region_view(pred_task, gt_task, gt_rooms, gt_edges, pr_rooms, pr_edges):
+    """Region-grade verdicts for drawing: per true room / answer room / connection, in the same order as the geometry."""
+    _, d = grade_regions(pred_task, gt_task, explain=True)
+    cred_g, cred_p = d["credited_gt"], d["credited_pred"]
+    gtype = {r["id"]: r["type"] for r in gt_rooms}
+    gt_room, gt_nb = {}, []
+    for r in gt_rooms:
+        reg = d["region_of_gt"].get(r["id"])
+        if r["id"] in cred_g:
+            gt_room[r["id"]] = "unscored" if r["type"] == "unknown" else "found"
+            if reg is not None and len(reg["gt"]) > 1:
+                gt_nb.append(r["id"])
+        else:
+            gt_room[r["id"]] = "merged" if reg is not None else "missed"
+    gmap = {"found": "found", "excused": "excused", "missed": "missed", "missed inside": "hidden"}
+    gt_edge = [gmap[d["gt_edges"].get((e["a"], e["b"]), "missed")] for e in gt_edges]
+    room, cover = {}, {}
+    for r in pr_rooms:
+        pid = r["id"]
+        if pid not in cred_p:
+            room[pid] = "extra"
+            continue
+        reg = d["region_of_pred"].get(pid)
+        gts = [g for g in (reg["gt"] if reg else []) if g in cred_g]
+        if pid in d["match"] and d["match"][pid] not in gts:
+            gts.append(d["match"][pid])
+        known = [gtype[g] for g in gts if gtype.get(g) not in (None, "unknown")]
+        room[pid] = "unscored" if not known else ("right" if r["type"] in known else "wrong")
+        if len(gts) > 1:
+            cover[pid] = len(gts)
+    pmap = {"correct": "ok", "excused": "excused", "wrong": "wrong", "extra inside": "wrong"}
+    edge = [pmap[d["pred_edges"].get((e["a"], e["b"]), "wrong")] for e in pr_edges]
+    return {"gt_room": gt_room, "gt_nb": gt_nb, "gt_edge": gt_edge, "room": room, "cover": cover, "edge": edge}
 
 
 def main():
@@ -154,6 +192,7 @@ def main():
                     "metrics": {c: clean(gr.get(c)) for c in METRIC_COLS},
                     "rooms": pr_rooms, "edges": pr_edges, "gt_room_st": gt_room_st, "gt_edge_st": gt_edge_st,
                     "g2p": {k: v for k, v in g2p.items()},
+                    "rg": region_view(pred_task, gt_task, gt_rooms, gt_edges, pr_rooms, pr_edges),
                     "raw": raw, "bl": open(bl_p).read() if os.path.exists(bl_p) else "",
                     "finish": None if out is None else clean(out.get("finish_reason")),
                     "tokens": None if out is None else clean(out.get("generation_tokens")),
@@ -206,7 +245,7 @@ details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:va
 #list.cmpmode .bar{display:none}#list.cmpmode td,#list.cmpmode th{padding:3px 4px}
 .nh{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--extra);color:var(--extra);white-space:nowrap}.ho{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--good);color:var(--good)}
 .nhd{color:var(--extra);font-size:10px;vertical-align:1px}
-.panels.three{grid-template-columns:1fr 1fr 1fr}td.pos{color:var(--good)}td.neg{color:var(--bad)}th.grp{text-align:center;border-bottom:1px solid var(--bd)}table.cmp{width:auto;min-width:420px}
+.panels.three{grid-template-columns:1fr 1fr 1fr}.rowlab{grid-column:1/-1;font-size:13px;font-weight:600;margin:6px 0 -4px;border-bottom:1px solid var(--bd)}.merged{background:var(--missed)}.excused{background:var(--neutral)}td.pos{color:var(--good)}td.neg{color:var(--bad)}th.grp{text-align:center;border-bottom:1px solid var(--bd)}table.cmp{width:auto;min-width:420px}
 .empty{color:var(--fg2);padding:30px}.hint{color:var(--fg2);font-size:12px}
 </style></head><body>
 <header><h1>Floor-graph answer inspector <span class="hint">· every graded image · ↑/↓ or j/k to move through the list · <a href="gpu_4b_results.html#baseline">model comparison statistics</a></span></h1>
@@ -262,21 +301,21 @@ function renderList(){const COLS=cols();view=filtered().sort((a,b)=>{const x=val
  $("#list").className=COLS.length>9?"cmpmode":"";$("#list").innerHTML=h+"</tbody></table>"+(view.length?"":'<div class="empty">No image matches these filters.</div>');
  const mean=k=>{const v=view.map(r=>M(r).metrics[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
  const nNH=view.filter(r=>!held(r,ms.value)).length;
- $("#agg").innerHTML=`<b>${view.length}</b> images shown${nNH?` <span class="nh"><span class="nhd">●</span> ${nNH} not held out for ${esc(NAME(ms.value))}</span>`:""} · mean room F1 <b>${fmt("region_f1",mean("region_f1"))}</b> · shape IoU¹ <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("region_type_acc",mean("region_type_acc"))}</b> · connection F1 <b>${fmt("region_edge_f1",mean("region_edge_f1"))}</b> (one-to-one: room F1 <b>${fmt("room_f1",mean("room_f1"))}</b>, connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b>) · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(region grade, means of per-image scores; ¹ shape IoU and the overlays, room and connection tables use one-to-one matching)</span>`;
+ $("#agg").innerHTML=`<b>${view.length}</b> images shown${nNH?` <span class="nh"><span class="nhd">●</span> ${nNH} not held out for ${esc(NAME(ms.value))}</span>`:""} · mean room F1 <b>${fmt("region_f1",mean("region_f1"))}</b> · shape IoU¹ <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("region_type_acc",mean("region_type_acc"))}</b> · connection F1 <b>${fmt("region_edge_f1",mean("region_edge_f1"))}</b> (one-to-one: room F1 <b>${fmt("room_f1",mean("room_f1"))}</b>, connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b>) · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(region grade, means of per-image scores; ¹ shape IoU comes from one-to-one matching only; pictures and tables show both grades)</span>`;
  document.querySelectorAll("#list th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=k===sortKey?-sortDir:(k==="key"||k==="style"||k==="difficulty"?1:-1);sortKey=k;renderList()});
  document.querySelectorAll("#list tbody tr").forEach(tr=>tr.onclick=()=>show(tr.dataset.key));}
-const COL={right:"var(--good)",wrong:"var(--bad)",extra:"var(--extra)",missed:"var(--missed)",unscored:"var(--neutral)",found:"var(--acc)",ok:"var(--acc)"};
+const COL={merged:"var(--missed)",right:"var(--good)",wrong:"var(--bad)",extra:"var(--extra)",missed:"var(--missed)",unscored:"var(--neutral)",found:"var(--acc)",ok:"var(--acc)"};
 function svg(r,rooms,edges,roomSt,edgeSt,labelOf){const fs=Math.max(14,r.W/40),lw=Math.max(2,r.W/420),showL=$("#t-lab")?.checked??true,showE=$("#t-edge")?.checked??true,showR=$("#t-room")?.checked??true;
  let s=`<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/>`;
- if(showR)rooms.forEach((x,i)=>{const st=roomSt(x,i),c=COL[st]||"var(--neutral)",d=(st==="extra"||st==="missed")?` stroke-dasharray="${lw*4} ${lw*3}"`:"";
+ if(showR)rooms.forEach((x,i)=>{const st=roomSt(x,i),c=COL[st]||"var(--neutral)",d=(st==="extra"||st==="missed"||st==="merged")?` stroke-dasharray="${lw*4} ${lw*3}"`:"";
   s+=`<polygon points="${x.poly.map(p=>p.join(",")).join(" ")}" fill="${c}" fill-opacity="0.22" stroke="${c}" stroke-width="${lw}"${d}><title>${esc(x.id+": "+labelOf(x,st))}</title></polygon>`});
- if(showE)edges.forEach((e,i)=>{const st=edgeSt(e,i),c=st==="ok"||st==="found"?"var(--acc)":"var(--bad)",[a,b]=e.p;
+ if(showE)edges.forEach((e,i)=>{const st=edgeSt(e,i),c=st==="ok"||st==="found"?"var(--acc)":st==="excused"?"var(--neutral)":"var(--bad)",[a,b]=e.p;
   s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${lw*1.3}"${e.kind==="open"?` stroke-dasharray="${lw*4} ${lw*3}"`:""}><title>${esc(e.a)} – ${esc(e.b)} (${e.kind}, ${st})</title></line>`;
   if(e.b==="exterior")s+=`<rect x="${b[0]-lw*2.5}" y="${b[1]-lw*2.5}" width="${lw*5}" height="${lw*5}" fill="${c}"/>`});
  if(showL&&showR)rooms.forEach((x,i)=>{const st=roomSt(x,i),t=labelOf(x,st),w=t.length*fs*0.55+6;
   s+=`<rect x="${x.c[0]-w/2}" y="${x.c[1]-fs*0.75}" width="${w}" height="${fs*1.45}" rx="3" fill="#fff" fill-opacity="0.85"/><text x="${x.c[0]}" y="${x.c[1]+fs*0.35}" font-size="${fs}" text-anchor="middle" fill="#191919" font-family="-apple-system,sans-serif">${esc(t)}</text>`});
  return s+"</svg>"}
-const SYM={right:"✓ ",wrong:"✗ ",extra:"+ ",missed:"− ",unscored:"",found:""};
+const SYM={right:"✓ ",wrong:"✗ ",extra:"+ ",missed:"− ",merged:"− ",unscored:"",found:""};
 const conf=x=>x.conf!=null?" "+(+x.conf).toFixed(1):"";
 const NAME=s=>DATA.models.find(x=>x.slug===s).name;
 function gtSvgFor(r,m){return m?svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown"&&m.gt_room_st[x.id]==="found"?"unscored":m.gt_room_st[x.id],(e,i)=>m.gt_edge_st[i],(x,st)=>SYM[st]+x.type+(st==="missed"?" (missed)":""))
@@ -284,13 +323,24 @@ function gtSvgFor(r,m){return m?svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown
 function ansSvgFor(r,m){if(m.metrics.cut_off)return `<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${r.W/28}" text-anchor="middle" fill="#dc3c3d">cut off: scored as empty</text></svg>`;
  if(!m.rooms.length)return `<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${Math.min(r.W,r.H)/16}" text-anchor="middle" fill="#dc3c3d">no usable rooms</text>${m.fmt&&m.fmt!=="ok"?`<text x="${r.W/2}" y="${r.H/2+Math.min(r.W,r.H)/11}" font-size="${Math.min(r.W,r.H)/30}" text-anchor="middle" fill="#dc3c3d">${esc(m.fmt)}</text>`:""}</svg>`;
  return svg(r,m.rooms,m.edges,x=>x.st,e=>e.st,(x,st)=>SYM[st]+x.type+conf(x)+(st==="extra"?" (extra)":""))}
+function emptyAns(r,m){if(m.metrics.cut_off)return `<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${r.W/28}" text-anchor="middle" fill="#dc3c3d">cut off: scored as empty</text></svg>`;
+ if(!m.rooms.length)return ansSvgFor(r,m);return null}
+function gtRegSvgFor(r,m){const g=m.rg,nb=new Set(g.gt_nb);
+ return svg(r,r.gt.rooms,r.gt.edges,x=>g.gt_room[x.id],(e,i)=>g.gt_edge[i],
+  (x,st)=>SYM[st]+x.type+(st==="missed"?" (missed)":st==="merged"?" (merged across a wall/door)":nb.has(x.id)?" (drawn with neighbour)":""))}
+function ansRegSvgFor(r,m){const e=emptyAns(r,m);if(e)return e;const g=m.rg;
+ return svg(r,m.rooms,m.edges,x=>g.room[x.id],(e,i)=>g.edge[i],(x,st)=>SYM[st]+x.type+conf(x)+(g.cover[x.id]?` (covers ${g.cover[x.id]} rooms)`:"")+(st==="extra"?" (extra)":""))}
 function drawPanels(key){const r=DATA.records.find(x=>x.key===key),m=M(r),b=MB(r);
- const P=(s,c)=>`<div class="panel">${s}<div class="cap">${c}</div></div>`;
+ const P=(s,c)=>`<div class="panel">${s}<div class="cap">${c}</div></div>`,L=t=>`<div class="rowlab">${t}</div>`;
  $("#panels").className="panels"+(b?" three":"");
- $("#panels").innerHTML=b?P(gtSvgFor(r,null),"Ground truth")+P(ansSvgFor(r,m),esc(NAME(ms.value)))+P(ansSvgFor(r,b),esc(NAME(cs.value)))
-  :P(gtSvgFor(r,m),"Ground truth (found / missed by this model, one-to-one matching)")+P(ansSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))}
+ if(b){$("#panels").innerHTML=L("Region grade (primary)")+P(gtSvgFor(r,null),"Ground truth")+P(ansRegSvgFor(r,m),esc(NAME(ms.value)))+P(ansRegSvgFor(r,b),esc(NAME(cs.value)))+
+   L("One-to-one matching")+`<div class="panel blank"></div>`+P(ansSvgFor(r,m),esc(NAME(ms.value)))+P(ansSvgFor(r,b),esc(NAME(cs.value)));return}
+ $("#panels").innerHTML=L("Region grade (primary)")+P(gtRegSvgFor(r,m),"Ground truth: credited / not credited")+P(ansRegSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))+
+  L("One-to-one matching")+P(gtSvgFor(r,m),"Ground truth: found / missed")+P(ansSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))}
 const MAIN=["region_f1","region_precision","region_recall","region_type_acc","region_edge_f1","region_edge_precision","region_edge_recall","n_merge","n_merge_open","n_split","n_internal_door","parse_ok","room_precision","room_recall","room_f1","room_miou","type_acc","type_brier","type_conf_mean","edge_precision","edge_recall","edge_f1","edge_kind_acc","dir_acc","dir_acc_45","order_acc","side_count_abs_err","link_symmetry","n_pred_rooms","n_pred_edges","n_edge_tp","cut_off"];
 const LOWER_BETTER=new Set(["type_brier","side_count_abs_err","cut_off"]);
+const RG_TXT={found:"credited",unscored:"credited (type not scored)",missed:"missed",merged:"merged across wall/door"};
+function regCell(m,g){if(!m)return "<td></td>";const st=m.rg.gt_room[g.id];return `<td><span class="pill ${st==="found"?"ok":st}">${RG_TXT[st]}</span>${m.rg.gt_nb.includes(g.id)?' <span class="hint">with neighbour</span>':""}</td>`}
 function roomCells(m,g){if(!m)return "<td></td><td></td><td></td><td></td>";const pid=m.g2p[g.id],p=m.rooms.find(x=>x.id===pid),st=p?p.st:"missed";
  return `<td>${p?esc(p.type):"–"}</td><td class="num">${p&&p.conf!=null?(+p.conf).toFixed(2):"–"}</td><td class="num">${p&&p.iou!=null?p.iou.toFixed(2):"–"}</td><td><span class="pill ${st}">${st==="unscored"?"not scored":st}</span></td>`}
 function edgeTable(m){let t="<table><thead><tr><th>Answer connection</th><th>Kind</th><th>Matches</th><th>Kind right?</th></tr></thead><tbody>";
@@ -309,22 +359,26 @@ function show(key){cur=key;const tg={r:$("#t-room")?.checked??true,l:$("#t-lab")
     const better=LOWER_BETTER.has(k)?dv<0:dv>0;cls=k.startsWith("n_")||dv===0?"":better?"pos":"neg"}
    return `<tr><td>${k}</td><td class="num">${fmt(k,x)}</td><td class="num">${fmt(k,y)}</td><td class="num ${cls}">${d}</td></tr>`}).join("")+"</tbody></table>"}
  else scores=`<div class="mgrid">${Object.entries(m.metrics).map(([k,v])=>`<div><span>${k}</span><span>${fmt(k,v)}</span></div>`).join("")}</div>`;
- let rt=`<table><thead><tr><th rowspan="2">Ground truth</th><th rowspan="2">Type</th><th colspan="4" class="grp">${A}</th>${b?`<th colspan="4" class="grp">${Bn}</th>`:""}</tr><tr>`+
-  "<th>Type</th><th>Conf.</th><th>IoU</th><th>Result</th>".repeat(b?2:1)+"</tr></thead><tbody>";
- r.gt.rooms.forEach(g=>{rt+=`<tr><td>${esc(g.id)}</td><td>${esc(g.type)}</td>${roomCells(m,g)}${b?roomCells(b,g):""}</tr>`});
+ let rt=`<table><thead><tr><th rowspan="2">Ground truth</th><th rowspan="2">Type</th><th colspan="5" class="grp">${A}</th>${b?`<th colspan="5" class="grp">${Bn}</th>`:""}</tr><tr>`+
+  "<th>Region grade</th><th>Type</th><th>Conf.</th><th>IoU¹</th><th>One-to-one</th>".repeat(b?2:1)+"</tr></thead><tbody>";
+ r.gt.rooms.forEach(g=>{rt+=`<tr><td>${esc(g.id)}</td><td>${esc(g.type)}</td>${regCell(m,g)}${roomCells(m,g)}${b?regCell(b,g)+roomCells(b,g):""}</tr>`});
  rt+="</tbody></table>";
  const extras=(mm,lab)=>{const used=new Set(Object.values(mm.g2p)),ex=mm.rooms.filter(x=>!used.has(x.id));
-  return ex.length?`<p class="hint">${esc(lab)}: ${ex.length} extra room${ex.length>1?"s":""} with no match: ${ex.map(x=>esc(x.type)+conf(x)).join(", ")}</p>`:""};
- let et=`<table><thead><tr><th>Ground-truth connection</th><th>Kind</th><th>${A}</th>${b?`<th>${Bn}</th>`:""}</tr></thead><tbody>`;
+  const rx=mm.rooms.filter(x=>mm.rg.room[x.id]==="extra"),cov=mm.rooms.filter(x=>!used.has(x.id)&&mm.rg.room[x.id]!=="extra");
+  return ex.length?`<p class="hint">${esc(lab)}: ${ex.length} answer room${ex.length>1?"s":""} with no one-to-one match: ${ex.map(x=>esc(x.type)+conf(x)).join(", ")}.
+   Under the region grade ${rx.length?`${rx.length} ${rx.length>1?"are":"is"} extra (${rx.map(x=>esc(x.type)).join(", ")})`:"none is extra"}${cov.length?`; ${cov.length} ${cov.length>1?"are":"is"} credited as part of a region (${cov.map(x=>esc(x.type)+(mm.rg.cover[x.id]?`, covers ${mm.rg.cover[x.id]} rooms`:"")).join("; ")})`:""}.</p>`:""};
+ let et=`<table><thead><tr><th rowspan="2">Ground-truth connection</th><th rowspan="2">Kind</th><th colspan="2" class="grp">${A}</th>${b?`<th colspan="2" class="grp">${Bn}</th>`:""}</tr><tr>${"<th>Region grade</th><th>One-to-one</th>".repeat(b?2:1)}</tr></thead><tbody>`;
  const pill=st=>`<span class="pill ${st==="found"?"ok":"missed"}">${st}</span>`;
- r.gt.edges.forEach((e,i)=>{et+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td>${pill(m.gt_edge_st[i])}</td>${b?`<td>${pill(b.gt_edge_st[i])}</td>`:""}</tr>`});
+ const RE={found:["ok","counts"],excused:["excused","excused (open, inside one drawn room)"],missed:["missed","missed"],hidden:["missed","missed (door hidden inside a drawn room)"]};
+ const rpill=st=>`<span class="pill ${RE[st][0]}">${RE[st][1]}</span>`;
+ r.gt.edges.forEach((e,i)=>{et+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td>${rpill(m.rg.gt_edge[i])}</td><td>${pill(m.gt_edge_st[i])}</td>${b?`<td>${rpill(b.rg.gt_edge[i])}</td><td>${pill(b.gt_edge_st[i])}</td>`:""}</tr>`});
  et+="</tbody></table>";
  const others=DATA.models.filter(x=>x.slug!==ms.value&&r.models[x.slug]).map(x=>`<button data-m="${x.slug}">make ${esc(x.name)} the main model</button>`).join(" ");
  $("#detail").innerHTML=`<h2>${r.split} image ${r.idx} <span class="hint">· ${A}${b?" vs. "+Bn:""}</span></h2>
  ${held(r,ms.value)&&(!b||held(r,cs.value))?`<div class="meta"><span class="ho">held out</span> for ${A}${b?" and "+Bn:""}</div>`:`<div class="meta"><span class="nh">not held out</span> for ${esc(DATA.models.filter(x=>r.models[x.slug]&&!held(r,x.slug)).map(x=>x.name).join(", "))}: ${HELD_NOTE.replace("this model","that model")}.</div>`}
  <div class="meta">${r.difficulty} · ${r.style} style · ${r.n_rooms} rooms · ${r.n_edges} connections · ${r.n_floors} floor${r.n_floors>1?"s":""} · source ${esc(r.subset)} · plan ${esc(r.plan)}${cs.value&&cs.value!==ms.value&&!b?` · <i>no ${esc(NAME(cs.value))} answer for this image (it was run on validation only)</i>`:""}${b&&b.fmt&&b.fmt!=="ok"?` · ${Bn} answer format: <b>${esc(b.fmt)}</b>`:""}</div>
  <div class="toggles"><label><input type="checkbox" id="t-room" ${tg.r?"checked":""}> rooms</label><label><input type="checkbox" id="t-lab" ${tg.l?"checked":""}> labels</label><label><input type="checkbox" id="t-edge" ${tg.e?"checked":""}> connections</label><a href="${r.img}" target="_blank">open plain image</a> ${others}</div>
- <div class="key">Rooms:<i style="background:var(--acc)"></i>ground truth${b?"":" found"}<i style="background:var(--good)"></i>✓ type right<i style="background:var(--bad)"></i>✗ type wrong<i class="d" style="border-color:var(--extra)"></i>+ extra<i class="d" style="border-color:var(--missed)"></i>− missed<i style="background:var(--neutral)"></i>type not scored (truth “unknown”) · Lines: blue matches, red wrong/missed; solid door, dashed open; square = to outside. Hover a shape for details.</div>
+ <div class="key">Rooms:<i style="background:var(--acc)"></i>ground truth${b?"":" found"}<i style="background:var(--good)"></i>✓ type right<i style="background:var(--bad)"></i>✗ type wrong<i class="d" style="border-color:var(--extra)"></i>+ extra<i class="d" style="border-color:var(--missed)"></i>− missed<i style="background:var(--neutral)"></i>type not scored (truth “unknown”) · Lines: blue counts as right, red wrong/missed, grey = open connection inside one drawn room (excused; region grade only); solid door, dashed open; square = to outside. Region grade: “− merged across a wall/door” = absorbed into a neighbour, no credit. Hover a shape for details.</div>
  <div id="panels"></div>
  <h3>Scores</h3>${scores}
  <h3>Rooms</h3>${rt}${extras(m,NAME(ms.value))}${b?extras(b,NAME(cs.value)):""}
