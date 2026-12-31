@@ -17,6 +17,7 @@ import html
 import json
 import math
 import os
+import sys
 from collections import Counter
 
 import numpy as np
@@ -249,6 +250,16 @@ def fmt(v, metric=""):
     return f"{v:.2f}"
 
 
+def nice_top(vmax, n=4):
+    """Round axis maximum so that n ticks land on 1/2/2.5/5 x 10^k steps."""
+    if vmax <= 0:
+        return 1.0, 0.25
+    raw = vmax / n
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    return step * math.ceil(vmax / step - 1e-9), step
+
+
 def bar_chart(items, unit="", max_v=None, color="var(--series-1)", label_w=110, fmt_v=lambda v: f"{v:,}"):
     """Horizontal single-series bars as HTML; hover tooltip from data-tip; values printed at bar ends."""
     max_v = max_v or max(v for _, v in items)
@@ -262,26 +273,27 @@ def bar_chart(items, unit="", max_v=None, color="var(--series-1)", label_w=110, 
     return '<div class="hbars">' + "".join(rows) + "</div>"
 
 
-def column_chart(bins, height=150, color="var(--series-1)", xlabel=""):
+def column_chart(bins, height=150, color="var(--series-1)", xlabel="", tip=lambda lab, v: f"{lab} rooms: {v:,} plans", every=5):
     """Vertical columns (a histogram) as inline SVG with per-column hover tooltips."""
-    n, max_v = len(bins), max(v for _, v in bins)
+    n = len(bins)
+    max_v, step = nice_top(max(v for _, v in bins))
     W, pad_l, pad_b, gap = 640, 36, 34, 2
     bw = (W - pad_l) / n
     out = [f'<svg class="chart" viewBox="0 -12 {W} {height + pad_b + 12}" role="img" aria-label="{esc(xlabel)}">']
-    for t in range(0, 5):
-        y = height - height * t / 4
-        val = max_v * t / 4
+    for t in range(0, int(round(max_v / step)) + 1):
+        val = step * t
+        y = height - height * val / max_v
         out.append(f'<line x1="{pad_l}" x2="{W}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>'
                    f'<text x="{pad_l - 6}" y="{y + 4:.1f}" class="axis" text-anchor="end">{val:,.0f}</text>')
     for i, (lab, v) in enumerate(bins):
         h = height * v / max_v if max_v else 0
         x = pad_l + i * bw + gap / 2
         r = min(4, (bw - gap) / 2, h)
-        out.append(f'<g class="col" data-tip="{esc(lab)} rooms: {v:,} plans">'
+        out.append(f'<g class="col" data-tip="{esc(tip(lab, v))}">'
                    f'<rect x="{pad_l + i * bw:.1f}" y="0" width="{bw:.1f}" height="{height}" fill="transparent"/>'
                    f'<path d="M{x:.1f},{height} V{height - h + r:.1f} q0,-{r:.1f} {r:.1f},-{r:.1f} '
                    f'H{x + bw - gap - r:.1f} q{r:.1f},0 {r:.1f},{r:.1f} V{height} Z" fill="{color}"/></g>')
-        if i % 5 == 0 or i == n - 1:
+        if i % every == 0 or i == n - 1:
             out.append(f'<text x="{x + (bw - gap) / 2:.1f}" y="{height + 16}" class="axis" text-anchor="middle">{esc(lab)}</text>')
     out.append(f'<text x="{(W + pad_l) / 2}" y="{height + 31}" class="axis" text-anchor="middle">{esc(xlabel)}</text></svg>')
     return "".join(out)
@@ -318,13 +330,13 @@ def line_chart(series, height=200, ylabel="loss"):
     return "".join(out)
 
 
-def grouped_bars(groups, series, values, max_v=1.0, fmtv=lambda v: f"{100 * v:.0f}%"):
+def grouped_bars(groups, series, values, max_v=1.0, fmtv=lambda v: f"{100 * v:.0f}%", ticks=None):
     """Small grouped-column chart: groups on x, 2 series. values[(group, series)] -> float."""
-    W, H, pad_b, pad_l = 300, 120, 22, 30
+    W, H, pad_b, pad_l = 300, 120, 22, 36
     gw = (W - pad_l) / len(groups)
     bw = (gw - 14) / len(series)
-    out = [f'<svg class="chart small" viewBox="0 -12 {W} {H + pad_b + 12}" role="img">']
-    for t in (0, 0.5, 1.0):
+    out = [f'<svg class="chart small" viewBox="-4 -12 {W + 4} {H + pad_b + 12}" role="img">']
+    for t in (ticks or (0, 0.5 * max_v, max_v)):
         y = H - H * t / max_v
         out.append(f'<line x1="{pad_l}" x2="{W}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>'
                    f'<text x="{pad_l - 4}" y="{y + 4:.1f}" class="axis" text-anchor="end">{fmtv(t)}</text>')
@@ -341,6 +353,55 @@ def grouped_bars(groups, series, values, max_v=1.0, fmtv=lambda v: f"{100 * v:.0
         out.append(f'<text x="{pad_l + gi * gw + gw / 2:.1f}" y="{H + 15}" class="axis" text-anchor="middle">{esc(g)}</text>')
     out.append("</svg>")
     return "".join(out)
+
+
+def multi_columns(labels, series, values, height=170, marker=None, ylabel="", tipf=lambda l, s, v: f"{l}, {s}: {100 * v:.0f}%"):
+    """Wide grouped columns, shares 0..1 on one axis; series [(name, colour)]; values[(label, series)].
+    marker = (position between columns as an index boundary, text) draws a dashed vertical line."""
+    W, pad_l, pad_b = 700, 40, 36
+    n = len(labels)
+    vmax = max([v for v in values.values() if v is not None] + [0.01])
+    top, step = nice_top(vmax)
+    gw = (W - pad_l) / n
+    bw = (gw - 8) / len(series)
+    out = [f'<svg class="chart" viewBox="0 -14 {W} {height + pad_b + 14}" role="img" aria-label="{esc(ylabel)}">']
+    for t in range(int(round(top / step)) + 1):
+        v = step * t
+        y = height - height * v / top
+        out.append(f'<line x1="{pad_l}" x2="{W}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>'
+                   f'<text x="{pad_l - 6}" y="{y + 4:.1f}" class="axis" text-anchor="end">{100 * v:.0f}%</text>')
+    for gi, lab in enumerate(labels):
+        for si, (sname, col) in enumerate(series):
+            v = values.get((lab, sname))
+            if not v:
+                continue
+            h = height * v / top
+            x = pad_l + gi * gw + 4 + si * bw
+            r = min(4, h, (bw - 2) / 2)
+            out.append(f'<path data-tip="{esc(tipf(lab, sname, v))}" d="M{x:.1f},{height} V{height - h + r:.1f} q0,-{r:.1f} {r:.1f},-{r:.1f} '
+                       f'H{x + bw - 2 - r:.1f} q{r:.1f},0 {r:.1f},{r:.1f} V{height} Z" fill="{col}"/>')
+        out.append(f'<text x="{pad_l + gi * gw + gw / 2:.1f}" y="{height + 15}" class="axis" text-anchor="middle">{esc(lab)}</text>')
+    if marker:
+        mx = pad_l + marker[0] * gw
+        out.append(f'<line x1="{mx:.1f}" x2="{mx:.1f}" y1="-6" y2="{height}" stroke="var(--text-secondary)" stroke-dasharray="4 3"/>'
+                   f'<text x="{mx + 5:.1f}" y="2" class="lab">{esc(marker[1])}</text>')
+    out.append(f'<text x="{(W + pad_l) / 2}" y="{height + 32}" class="axis" text-anchor="middle">{esc(ylabel)}</text></svg>')
+    return "".join(out)
+
+
+def hbars_multi(rows, series, values, fmt_v=lambda v: f"{100 * v:.0f}%", label_w=150):
+    """Horizontal bars, one thin bar per series inside each row; values[(row, series)] in 0..1."""
+    vmax = max([v for v in values.values() if v] + [0.01])
+    h = ['<div class="hbars">']
+    for name in rows:
+        h.append(f'<div class="hb-group"><span class="hb-lab" style="width:{label_w}px">{esc(name)}</span><span class="hb-stack">')
+        for sname, col in series:
+            v = values.get((name, sname)) or 0
+            h.append(f'<span class="hb-row" data-tip="{esc(name)}, {esc(sname)}: {esc(fmt_v(v))}"><span class="hb-track">'
+                     f'<span class="hb-bar" style="width:{100 * v / vmax:.1f}%;background:{col}"></span></span>'
+                     f'<span class="hb-val">{esc(fmt_v(v))}</span></span>')
+        h.append('</span></div>')
+    return "".join(h) + "</div>"
 
 
 def metric_table(rows, cols, head):
@@ -505,8 +566,8 @@ def results_section(slug, base=None):
            '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote.</p>'
            + metric_table(cols, METRICS, "Metric (test, held out)") +
            ('<p class="note">The untrained model\'s type, door/open and direction scores come only from the few rooms and connections it matched '
-            '(see section 4), so they are not comparable to the trained model\'s. “Format repaired” means two mechanical fixes to the '
-            'untrained answers before grading (see section 4).</p>' if bt is not None else '') +
+            '(see section 5), so they are not comparable to the trained model\'s. “Format repaired” means two mechanical fixes to the '
+            'untrained answers before grading (see section 5).</p>' if bt is not None else '') +
            ('<details><summary>The same table with the untrained model graded strictly (answers exactly as written)</summary>'
             + metric_table([("Untrained (strict)", bst[bst.difficulty == "all"].iloc[0].to_dict()), ("Trained", allt)], METRICS,
                            "Metric (test, held out)") + '</details>' if bst is not None else '') +
@@ -561,6 +622,191 @@ problem is confidence: when wrong, the model still reports about {conf.loc['clea
 {conf.loc['original', False]:.2f} (original), against {conf.loc['clean', True]:.2f}/{conf.loc['original', True]:.2f} when right.
 It does not say when it is guessing. Most common clean-style mistakes: {esc(confusions)}.</p>
 <table><thead><tr><th>Ground-truth type</th><th>Original: correct (n)</th><th>Clean: correct (n)</th></tr></thead><tbody>{rows}</tbody></table>
+</section>"""
+
+
+OUTCOME_TEXT = {
+    "matched": "found (IoU ≥ 0.5)",
+    "merged": "merged with a neighbour",
+    "split": "split into several",
+    "too large": "drawn too large",
+    "too small": "drawn too small",
+    "misplaced": "misplaced (partial overlap)",
+    "missing": "missing",
+    "no answer": "no answer (cut off)",
+}
+
+
+def shape_section(slug, base):
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import shape_stats
+    df = shape_stats.cached("test", slug)
+    lslug = f"{base}_lenient" if base else None
+    dfb = shape_stats.cached("test", lslug) if lslug and os.path.exists(
+        os.path.join(ROOT, "runs", "test", f"graded_{lslug}.csv")) else None
+    m = df[df.outcome == "matched"]
+    n = len(df)
+    sizes = []
+    for f in sorted(os.listdir(os.path.join(ROOT, "runs", "test", "images"))):
+        if f.endswith(".png"):
+            with Image.open(os.path.join(ROOT, "runs", "test", "images", f)) as im:
+                sizes.append(max(im.size))
+    long_px = float(np.median(sizes))
+    werr = m.wall_err_pct.median()
+    tiles = [(f"{m.iou.median():.2f}", "median overlap (IoU) of a found room with its true outline"),
+             (f"{werr:.2f}%", f"median distance from drawn to true walls, as a share of the image's long side (about {werr * long_px / 100:.0f} px on a {long_px:.0f} px image)"),
+             (f"{100 * (m.wall_err_pct <= 1).mean():.0f}%", "of found rooms have walls within 1% of the image size of the truth"),
+             (f"{100 * (df.outcome == 'merged').mean():.0f}%", "of true rooms were drawn as part of a bigger room together with a neighbour")]
+    tiles_h = '<div class="tiles">' + "".join(f'<div class="tile"><div class="big">{b}</div><div class="cap">{esc(c)}</div></div>'
+                                              for b, c in tiles) + "</div>"
+    series = [("untrained (format repaired)", "var(--series-3)"), ("trained", "var(--series-1)")] if dfb is not None else \
+        [("trained", "var(--series-1)")]
+    frames = {"trained": df, "untrained (format repaired)": dfb}
+
+    # A. best overlap of every true room
+    edges = np.linspace(0, 1, 11)
+    labs = [f"{edges[i]:.1f}–{edges[i + 1]:.1f}" for i in range(10)]
+    vals, tab = {}, []
+    for sname, _ in series:
+        d = frames[sname]
+        cnt = np.histogram(d.best_iou.clip(0, 0.9999), bins=edges)[0]
+        for lab, c in zip(labs, cnt):
+            vals[(lab, sname)] = c / len(d)
+    tab_rows = "".join(f"<tr><td>{lab}</td>" + "".join(f"<td class='num'>{100 * vals[(lab, s_)]:.1f}%</td>" for s_, _ in series) + "</tr>"
+                       for lab in labs)
+    chart_a = multi_columns(labs, series, vals, marker=(5, "match threshold (0.5)"),
+                            ylabel="best overlap (IoU) of each true room with any answer room · share of true rooms")
+    near = ((df.best_iou >= 0.3) & (df.best_iou < 0.5)).mean()
+
+    # B. what happened to each true room
+    order = [o for o in shape_stats.OUTCOMES]
+    vals_b = {(OUTCOME_TEXT[o], sname): (frames[sname].outcome == o).mean() for o in order for sname, _ in series}
+    chart_b = hbars_multi([OUTCOME_TEXT[o] for o in order], series, vals_b, label_w=190)
+    tab_b = "".join(f"<tr><td>{OUTCOME_TEXT[o]}</td>" + "".join(
+        f"<td class='num'>{int((frames[s_].outcome == o).sum())} ({100 * (frames[s_].outcome == o).mean():.1f}%)</td>" for s_, _ in series)
+        + "</tr>" for o in order)
+    by_style = pd.crosstab(df.outcome, df.render_style, normalize="columns").reindex(order).fillna(0)
+    tab_bs = "".join(f"<tr><td>{OUTCOME_TEXT[o]}</td><td class='num'>{100 * by_style.loc[o, 'original']:.1f}%</td>"
+                     f"<td class='num'>{100 * by_style.loc[o, 'clean']:.1f}%</td></tr>" for o in order)
+
+    # C. merged rooms: which pairs, and how the ground truth connects them
+    mp = shape_stats.merged_pairs("test", slug)
+    kinds = mp.connection.value_counts()
+    n_groups = mp.groupby(["img_index", "pred_id"]).ngroups
+    kind_txt = {"open": "open connection (no wall)", "door": "door", "not connected": "not connected"}
+    chart_c = bar_chart([(kind_txt[k], int(kinds.get(k, 0))) for k in ("open", "door", "not connected")], unit=" pairs", label_w=190)
+    top_pairs = mp.groupby(["types", "connection"]).size().sort_values(ascending=False).head(10)
+    tab_c = "".join(f"<tr><td>{esc(t)}</td><td>{esc(c)}</td><td class='num'>{v}</td></tr>" for (t, c), v in top_pairs.items())
+    gs = mp.drop_duplicates(["img_index", "pred_id"]).group_size.value_counts().sort_index()
+
+    # D. by room size
+    q = pd.qcut(df.area_share, 5, labels=["smallest", "small", "middle", "large", "largest"])
+    d2 = df.assign(q=q)
+    found = {(lab, sty): (g.outcome == "matched").mean() for (lab, sty), g in d2.groupby(["q", "render_style"], observed=True)}
+    chart_d1 = grouped_bars(["smallest", "small", "middle", "large", "largest"],
+                            [("original", "var(--series-1)"), ("clean", "var(--series-2)")], found)
+    merged_q = {(lab, sty): (g.outcome == "merged").mean() for (lab, sty), g in d2.groupby(["q", "render_style"], observed=True)}
+    chart_d2 = grouped_bars(["smallest", "small", "middle", "large", "largest"],
+                            [("original", "var(--series-1)"), ("clean", "var(--series-2)")], merged_q, max_v=0.2,
+                            fmtv=lambda v: f"{100 * v:.0f}%", ticks=(0, 0.1, 0.2))
+    qt = d2.groupby("q", observed=True).agg(share=("area_share", "median"), n=("gt_id", "size"),
+                                            found=("outcome", lambda s_: (s_ == "matched").mean()),
+                                            merged=("outcome", lambda s_: (s_ == "merged").mean()),
+                                            iou=("iou", "median"), werr=("wall_err_pct", "median"))
+    tab_d = "".join(f"<tr><td>{lab}</td><td class='num'>{100 * r.share:.1f}%</td><td class='num'>{r.n}</td><td class='num'>{100 * r.found:.0f}%</td>"
+                    f"<td class='num'>{100 * r.merged:.0f}%</td><td class='num'>{r.iou:.2f}</td><td class='num'>{r.werr:.2f}%</td></tr>"
+                    for lab, r in qt.iterrows())
+
+    # E. by room type
+    dt = df[df.outcome != "no answer"]
+    tt = dt.groupby("gt_type").agg(n=("gt_id", "size"), found=("outcome", lambda s_: (s_ == "matched").mean()),
+                                   merged=("outcome", lambda s_: (s_ == "merged").mean()),
+                                   missing=("outcome", lambda s_: (s_ == "missing").mean()),
+                                   iou=("iou", "median"), werr=("wall_err_pct", "median")).sort_values("n", ascending=False)
+    tab_e = "".join(f"<tr><td>{t}</td><td class='num'>{r.n}</td><td class='num'>{100 * r.found:.0f}%</td><td class='num'>{100 * r.merged:.0f}%</td>"
+                    f"<td class='num'>{100 * r.missing:.0f}%</td><td class='num'>{fmt(r.iou)}</td>"
+                    f"<td class='num'>{'–' if r.werr != r.werr else f'{r.werr:.2f}%'}</td></tr>" for t, r in tt.iterrows())
+    big_t = tt[tt.n >= 15]
+    chart_e = bar_chart([(t, float(r.merged)) for t, r in big_t.sort_values("merged", ascending=False).iterrows()],
+                        max_v=None, label_w=90, fmt_v=lambda v: f"{100 * v:.0f}%")
+
+    # F. wall offset of found rooms
+    wb = [round(0.1 * i, 1) for i in range(11)] + [1000]
+    wl = [f"{wb[i]:.1f}–{wb[i + 1]:.1f}" for i in range(10)] + ["≥ 1"]
+    wc = np.histogram(m.wall_err_pct, bins=wb)[0]
+    rooms_off = pd.read_csv(os.path.join(ROOT, "runs", "test", f"rooms_{slug}.csv"))[["img_index", "gt_id", "pred_id"]]
+    mm = m.merge(rooms_off, on=["img_index", "gt_id"])
+    corners = []
+    for idx, g in mm.groupby("img_index"):
+        gtr = {r_["id"]: len(r_["polygon"]) for r_ in load_task(os.path.join(ROOT, "runs", "test", "gt", f"{idx:05d}.json"))["rooms"]}
+        prr = {r_["id"]: len(r_["polygon"]) for r_ in load_task(os.path.join(ROOT, "runs", "test", f"pred_{slug}", f"{idx:05d}.json"))["rooms"]}
+        for x in g.itertuples():
+            corners.append((x.wall_err_pct, gtr[x.gt_id], prr[x.pred_id]))
+    cdf = pd.DataFrame(corners, columns=["err", "gv", "pv"])
+    tail, close = cdf[cdf.err > 1], cdf[cdf.err <= 1]
+    tail_complex, close_complex = (tail.gv > 4).mean(), (close.gv > 4).mean()
+    tail_diff, close_diff = (tail.pv != tail.gv).mean(), (close.pv != close.gv).mean()
+    chart_f = column_chart(list(zip(wl, [int(c) for c in wc])), xlabel="found rooms by mean distance between drawn and true walls (% of the image's long side; last column: 1% or more)",
+                           tip=lambda lab, v: f"{lab}%: {v:,} rooms", every=1)
+
+    unt = ""
+    if dfb is not None:
+        mb = dfb[dfb.outcome == "matched"]
+        unt = (f" The untrained model, even format-repaired, puts only {100 * (dfb.best_iou >= 0.5).mean():.0f}% of true rooms above the threshold; "
+               f"{100 * (dfb.best_iou < 0.1).mean():.0f}% have essentially nothing drawn on them (IoU below 0.1). Its {len(mb)} found rooms sit "
+               f"{mb.wall_err_pct.median():.1f}% of the image away from the true walls, about {mb.wall_err_pct.median() / werr:.0f}× the trained model's distance.")
+    return f"""<section id="shapes"><h2>4. Where rooms are drawn</h2>
+<p>Room shape overlap in more detail, on the {n:,} true rooms of the held-out test set. A room counts as found when the official matching pairs it with
+an answer room at IoU ≥ 0.5; here we also look at the rooms that weren't found, and at how close the found ones are.</p>
+{tiles_h}
+<h3>Best overlap of every true room</h3>
+<p>For each true room, the highest IoU any answer room reaches with it, whether or not the two were matched. The trained model's rooms are mostly
+near-exact (IoU above 0.9); only {100 * near:.0f}% of true rooms sit just under the threshold (0.3–0.5), so a looser threshold would add few matches.{unt}</p>
+<div class="legend">{''.join(f'<span><i style="background:{c}"></i>{esc(s_)}</span>' for s_, c in series)}</div>
+{chart_a}
+<details><summary>Table view</summary><table><thead><tr><th>Best IoU</th>{''.join(f'<th>{esc(s_)}</th>' for s_, _ in series)}</tr></thead><tbody>{tab_rows}</tbody></table></details>
+<h3>What happened to each true room</h3>
+<p>Every true room the matching didn't pair is put in one category, checked in this order: <strong>merged</strong> (an answer room covers ≥ 60% of it and
+≥ 60% of another true room), <strong>split</strong> (two or more answer rooms each cover ≥ 20% of it), <strong>too large</strong> (one answer room covers
+≥ 60% of it but is at least 1.5× its size), <strong>too small</strong> (an answer room lies ≥ 60% inside it), <strong>misplaced</strong> (best IoU
+0.2–0.5), <strong>missing</strong> (nothing meaningful drawn there), or <strong>no answer</strong> (the image's answer was cut off).
+For the trained model, merging is the largest single failure: {int((df.outcome == 'merged').sum())} rooms, against
+{int((df.outcome == 'no answer').sum())} lost to the 3 cut-off answers and {int((df.outcome == 'missing').sum())} missing.</p>
+<div class="legend">{''.join(f'<span><i style="background:{c}"></i>{esc(s_)}</span>' for s_, c in series)}</div>
+{chart_b}
+<details><summary>Table view (counts), and the trained model by drawing style</summary>
+<table><thead><tr><th>Outcome</th>{''.join(f'<th>{esc(s_)}</th>' for s_, _ in series)}</tr></thead><tbody>{tab_b}</tbody></table>
+<table><thead><tr><th>Outcome (trained)</th><th>original</th><th>clean</th></tr></thead><tbody>{tab_bs}</tbody></table></details>
+<h3>Merged rooms are mostly open-plan spaces</h3>
+<p>{n_groups} trained-model answer rooms each cover two or more true rooms ({', '.join(f'{v} cover {k}' for k, v in gs.items())}), giving
+{len(mp)} merged pairs. Asked how the ground truth connects each pair, {int(kinds.get('open', 0))} ({100 * kinds.get('open', 0) / max(len(mp), 1):.0f}%) are joined by an
+<strong>open</strong> connection: there is no wall between them, only a line the annotators drew, as in kitchen + dining or kitchen + living.
+Drawing those as one room is a plausible alternative reading of the plan rather than a plain error. Pairs joined by a door, or not connected at all,
+are real mistakes; most of them involve a space the annotators left untyped (“unknown”) or a generic “room”.</p>
+{chart_c}
+<details><summary>Most common merged pairs</summary><table><thead><tr><th>True room types</th><th>Ground-truth connection</th><th>Pairs</th></tr></thead>
+<tbody>{tab_c}</tbody></table></details>
+<h3>Small rooms are found less often</h3>
+<p>True rooms in fifths by size (share of the plan's room area). The smallest fifth (closets, WCs, small balconies) is found far less often
+({100 * qt.found.iloc[0]:.0f}%, against {100 * qt.found.iloc[-1]:.0f}% for the largest), and larger rooms also fit more closely
+(median IoU {qt.iou.iloc[0]:.2f} → {qt.iou.iloc[-1]:.2f}). Merging depends on the drawing style: in original drawings it is the small rooms that get
+merged most often; in clean renders, the middle-sized ones.</p>
+<div class="legend"><span><i style="background:var(--series-1)"></i>original</span><span><i style="background:var(--series-2)"></i>clean</span></div>
+<div class="smallmults"><div class="smallmult"><div class="sm-title">Found (IoU ≥ 0.5), by room size</div>{chart_d1}</div>
+<div class="smallmult"><div class="sm-title">Merged with a neighbour, by room size</div>{chart_d2}</div></div>
+<details><summary>Table view</summary><table><thead><tr><th>Size fifth</th><th>Median share of plan</th><th>Rooms</th><th>Found</th><th>Merged</th>
+<th>Median IoU (found)</th><th>Median wall distance (found)</th></tr></thead><tbody>{tab_d}</tbody></table></details>
+<h3>Which room types get merged</h3>
+<p>Share of each true room type (15 or more in the test set) that was merged into a neighbour, excluding cut-off answers.</p>
+{chart_e}
+<details><summary>All room types</summary><table><thead><tr><th>True type</th><th>Rooms</th><th>Found</th><th>Merged</th><th>Missing</th>
+<th>Median IoU (found)</th><th>Median wall distance (found)</th></tr></thead><tbody>{tab_e}</tbody></table></details>
+<h3>How close the walls are</h3>
+<p>For each found room, the mean distance between its drawn outline and the true one, as a share of the image's long side. Half are within
+{werr:.2f}%, a couple of pixels. The tail above 1% is mostly rooms with complex outlines: {100 * tail_complex:.0f}% of them have more than
+four corners in the ground truth (against {100 * close_complex:.0f}% of closer rooms), and the answer has a different number of corners for
+{100 * tail_diff:.0f}% of them (against {100 * close_diff:.0f}%), so the error is more often a simplified shape than a shifted one.</p>
+{chart_f}
 </section>"""
 
 
@@ -691,7 +937,7 @@ def base_section(slug, base):
     T = load_compare(slug, base, "test") if base else None
     V = load_compare(slug, base, "val") if base else None
     if T is None and V is None:
-        return """<section id="baseline"><h2>4. Before vs. after training</h2>
+        return """<section id="baseline"><h2>5. Before vs. after training</h2>
 <div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B has not been graded yet.</div></section>"""
     main = T or V
     S = main["lenient"]
@@ -707,7 +953,7 @@ def base_section(slug, base):
     if T is not None and V is not None:
         val_part = f"""<details class="split"><summary>The same comparison on the 60 validation images (not held out for the trained model)</summary>
 {HELD_NOTE}{compare_block(V, base)}</details>"""
-    return f"""<section id="baseline"><h2>4. Before vs. after training</h2>
+    return f"""<section id="baseline"><h2>5. Before vs. after training</h2>
 <p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
 {S['n_images']} {SPLIT_NAME[split]} images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
 cannot do the task and one that mostly can.</strong> Even with its formatting mistakes repaired, the untrained model writes
@@ -746,7 +992,7 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>5. Examples</h2>',
+    h = ['<section id="examples"><h2>6. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
          f'<span><i style="background:{EDGE_OK}"></i>ground truth: room found</span>'
          f'<span><i style="background:{GOOD}"></i>✓ type right</span>'
@@ -865,6 +1111,8 @@ pre.raw{white-space:pre-wrap;word-break:break-all}details{margin:6px 0}summary{c
 .hb-lab{flex:none;color:var(--text-primary)}.hb-track{flex:1;margin:0 8px}.hb-bar{display:block;height:12px;border-radius:0 4px 4px 0}
 .hb-val{flex:none;width:60px;text-align:right;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .hb-row:hover,.col:hover{opacity:.8}
+.hb-group{display:flex;align-items:center;font-size:13px;padding:3px 0}.hb-stack{flex:1;display:flex;flex-direction:column;gap:2px}
+.hb-stack .hb-row{display:flex;align-items:center;padding:0}.hb-stack .hb-bar{height:9px}
 #tip{position:fixed;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:12px;padding:4px 8px;
  border-radius:4px;display:none;z-index:9}
 code{font-size:13px}
@@ -911,14 +1159,14 @@ def main():
 and recovers {100 * at.edge_f1:.0f}% of connections (F1 {at.edge_f1:.2f}). Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), results_section(a.slug, a.base), base_section(a.slug, a.base),
+    body = "\n".join([dataset_section(), training_section(), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#results">Results</a><a href="#baseline">Before vs. after</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,
