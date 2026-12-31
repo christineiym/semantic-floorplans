@@ -33,6 +33,12 @@ IMG_REL = "gpu_4b_results"
 # Status colours (reference palette, fixed roles). Always paired with a text mark.
 GOOD, BAD, EXTRA, MISSED, NEUTRAL = "#0aac23", "#dc3c3d", "#f18a59", "#fbb315", "#8a8a8a"
 EDGE_OK = "#257de0"
+# Primary grade: the region grade (src/floorgraph/regions.py). Secondary: one-to-one matching, which is also the only
+# source of shape overlap, door/open, direction and order.
+METRICS_PRIMARY = [("region_f1", "Rooms found (F1)"), ("region_precision", "Room precision"), ("region_recall", "Room recall"),
+                   ("region_type_acc", "Room type correct"), ("region_edge_f1", "Connections (F1)"),
+                   ("region_edge_precision", "Connection precision"), ("region_edge_recall", "Connection recall"),
+                   ("parse_ok", "Valid JSON answer"), ("cut_off", "Cut off (scored 0)")]
 METRICS = [("room_f1", "Rooms found (F1)"), ("room_miou", "Room shape overlap (mean IoU)"),
            ("type_acc", "Room type correct"), ("edge_f1", "Connections (F1)"),
            ("edge_kind_acc", "Door vs. open correct"), ("dir_acc", "Side direction correct"),
@@ -49,16 +55,17 @@ EXAMPLES = [
      "The model types every room correctly."),
     ("val", 31, "Same plan, two styles (2/2): clean",
      "The clean render of the same plan keeps only walls, doors and windows. Rooms and connections score the "
-     "same as the original (F1 0.89 / 0.87), but only 1 of the 5 rooms with a known type is typed right, and 3 of "
-     "the 4 wrong ones come with confidence 1.0. Without fixtures a kitchen and an entry can look much alike."),
+     "same as the original (F1 0.95 / 0.91), but only 1 of the 6 rooms with a known type is typed right, mostly "
+     "with confidence 1.0. Without fixtures a kitchen and an entry can look much alike."),
     ("val", 45, "Large plans are hardest",
      "A 23-room original plan with three floors drawn on one sheet. The model ignored the whole top floor "
-     "(5 rooms) and garbled the hallway area of the right-hand floor, so room F1 is 0.56 and connection F1 0.14. "
-     "Its clean twin scored room F1 0.89 and connection F1 0.77."),
-    ("val", 15, "Rooms right, connections wrong",
-     "A small clean plan. Four rooms are drawn almost exactly, but the model merged the L-shaped hallway into "
-     "the kitchen. Every door opens off that hallway, so once it goes unmatched, no connection can match: "
-     "connection F1 is 0. Note that here the model hedged on types, calling every room \u201croom\u201d at confidence 0.3."),
+     "(5 rooms) and garbled the hallway area of the right-hand floor, so room F1 is 0.63 and connection F1 0.58. "
+     "Its clean twin scored room F1 0.94 and connection F1 0.90."),
+    ("val", 15, "An open-plan merge that the region grade forgives",
+     "A small clean plan. The model drew the L-shaped hallway and the kitchen, which are open to each other, as one "
+     "room. Every door opens off that hallway, so under one-to-one matching the hallway goes unmatched and no "
+     "connection can match (connection F1 0). The region grade treats the two as one space and every connection "
+     "counts (connection F1 1.0). The model also hedged on types, calling every room \u201croom\u201d at confidence 0.3."),
     ("test", 127, "A cut-off answer",
      "One of 3 test answers that never finished. The model got stuck repeating the same four corner points "
      "until it hit the 6,500-token limit, so the answer scores 0. All 3 are large plans (28–34 rooms)."),
@@ -189,51 +196,57 @@ def draw_panel(img_path, task, room_status, edge_status, out_path, width=720, co
     im.save(out_path, quality=82)
 
 
-def example_figures(split, idx, slug, tag, rooms_df):
-    """Overlay of ground truth and of one model's answer, coloured by how they match."""
+def region_figures(split, idx, slug, tag):
+    """Ground truth and one model's answer, coloured by the region grade (what counts and what doesn't)."""
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    from floorgraph.regions import grade_regions
     gt = load_task(os.path.join(ROOT, "runs", split, "gt", f"{idx:05d}.json"))
     pred = load_task(os.path.join(ROOT, "runs", split, f"pred_{slug}", f"{idx:05d}.json"))
-    m = rooms_df[rooms_df.img_index == idx]
-    p2g = dict(zip(m.pred_id, m.gt_id))
-    g2p = dict(zip(m.gt_id, m.pred_id))
-    gtype = dict(zip(m.gt_id, m.gt_type))
-    ge, pe = edges_of(gt), edges_of(pred)
-    to_gt = lambda k: (p2g.get(k[0]), "exterior") if k[1] == "exterior" else \
-        tuple(sorted((p2g.get(k[0]) or "?", p2g.get(k[1]) or "?")))
-    pe_mapped = {to_gt(k) for k in pe}
-    ge_keys = set(ge)
-    # prediction panel
+    m, d = grade_regions(pred, gt, explain=True)
+    gtype = {r["id"]: r["type"] for r in gt["rooms"]}
+    cred_g, cred_p = d["credited_gt"], d["credited_pred"]
+    # answer panel
     rs, wrong = {}, []
     for r in pred["rooms"]:
         conf = r.get("type_confidence")
         c = f" {conf:.1f}" if isinstance(conf, (int, float)) else ""
-        if r["id"] in p2g:
-            gt_t = gtype.get(p2g[r["id"]])
-            if gt_t == "unknown":
-                rs[r["id"]] = (NEUTRAL, f"{r['type']}{c} (gt unknown)", False)
-            elif gt_t == r["type"]:
-                rs[r["id"]] = (GOOD, f"✓ {r['type']}{c}", False)
-            else:
-                rs[r["id"]] = (BAD, f"✗ {r['type']}{c}", False)
-                wrong.append((gt_t, r["type"], conf))
+        pid = r["id"]
+        if pid not in cred_p:
+            rs[pid] = (EXTRA, f"+ {r['type']} (extra)", True)
+            continue
+        reg = d["region_of_pred"].get(pid)
+        gts = [g for g in (reg["gt"] if reg else [d["match"].get(pid)]) if g in cred_g and g is not None]
+        if pid in d["match"] and d["match"][pid] not in gts:
+            gts.append(d["match"][pid])
+        known = [gtype[g] for g in gts if gtype.get(g) not in (None, "unknown")]
+        more = f" (covers {len(gts)} rooms)" if len(gts) > 1 else ""
+        if not known:
+            rs[pid] = (NEUTRAL, f"{r['type']}{c} (gt unknown){more}", False)
+        elif r["type"] in known:
+            rs[pid] = (GOOD, f"✓ {r['type']}{c}{more}", False)
         else:
-            rs[r["id"]] = (EXTRA, f"+ {r['type']} (extra)", True)
-    es = {k: (EDGE_OK if to_gt(k) in ge_keys else BAD) for k in pe}
+            rs[pid] = (BAD, f"✗ {r['type']}{c}{more}", False)
+            wrong.append(("/".join(sorted(set(known))), r["type"], conf))
+    pcol = {"correct": EDGE_OK, "excused": NEUTRAL, "wrong": BAD, "extra inside": BAD}
+    es = {k: pcol[v] for k, v in d["pred_edges"].items()}
     fn_p = f"{split}_{idx:05d}_{tag}.jpg"
-    draw_panel(os.path.join(ROOT, "runs", split, "images", f"{idx:05d}.png"), pred, rs, es,
-               os.path.join(IMG_DIR, fn_p))
-    # ground-truth panel (missed rooms / missed connections highlighted)
+    draw_panel(os.path.join(ROOT, "runs", split, "images", f"{idx:05d}.png"), pred, rs, es, os.path.join(IMG_DIR, fn_p))
+    # ground-truth panel
     rg = {}
     for r in gt["rooms"]:
-        if r["id"] in g2p:
-            rg[r["id"]] = (NEUTRAL if r["type"] == "unknown" else EDGE_OK, r["type"], False)
+        gid, reg = r["id"], d["region_of_gt"].get(r["id"])
+        if gid in cred_g:
+            merged = reg is not None and len(reg["gt"]) > 1
+            rg[gid] = (NEUTRAL if r["type"] == "unknown" else EDGE_OK, r["type"] + (" (drawn with neighbour)" if merged else ""), False)
+        elif reg is not None:
+            rg[gid] = (MISSED, f"− {r['type']} (merged across a wall/door)", True)
         else:
-            rg[r["id"]] = (MISSED, f"− {r['type']} (missed)", True)
-    eg = {k: (EDGE_OK if k in pe_mapped else BAD) for k in ge}
+            rg[gid] = (MISSED, f"− {r['type']} (missed)", True)
+    gcol = {"found": EDGE_OK, "excused": NEUTRAL, "missed": BAD, "missed inside": BAD}
+    eg = {k: gcol[v] for k, v in d["gt_edges"].items()}
     fn_g = f"{split}_{idx:05d}_gt_{tag}.jpg"
-    draw_panel(os.path.join(ROOT, "runs", split, "images", f"{idx:05d}.png"), gt, rg, eg,
-               os.path.join(IMG_DIR, fn_g))
-    return fn_g, fn_p, wrong
+    draw_panel(os.path.join(ROOT, "runs", split, "images", f"{idx:05d}.png"), gt, rg, eg, os.path.join(IMG_DIR, fn_g))
+    return fn_g, fn_p, wrong, m, d
 
 
 # ---------------------------------------------------------------- html helpers
@@ -245,7 +258,7 @@ def esc(s):
 def fmt(v, metric=""):
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return "–"
-    if metric in ("type_acc", "parse_ok", "cut_off", "edge_kind_acc", "dir_acc", "order_acc"):
+    if metric in ("type_acc", "region_type_acc", "parse_ok", "cut_off", "edge_kind_acc", "dir_acc", "order_acc"):
         return f"{100 * v:.0f}%"
     return f"{v:.2f}"
 
@@ -425,6 +438,96 @@ def dumbbell(rows, left_name, right_name, left_col="var(--text-secondary)", righ
     return "".join(out) + "</svg>"
 
 
+WORKED = ("test", 95)       # open-plan merge: counts
+COUNTER = ("test", 7)       # merge that also swallows a room behind a door: partly counts
+
+
+def _conn_rows(gt, pred, d):
+    """One row per true connection: (text, kind, region-grade outcome, one-to-one outcome)."""
+    gtype = {r["id"]: r["type"] for r in gt["rooms"]}
+    match = d["match"]
+    pe = edges_of(pred)
+    mapped = set()
+    for (a, b) in pe:
+        ga = match.get(a)
+        if b == "exterior":
+            if ga:
+                mapped.add((ga, "exterior"))
+        elif ga and match.get(b):
+            mapped.add(tuple(sorted((ga, match[b]))))
+    name = lambda x: "outside" if x == "exterior" else f"{gtype[x]} ({x.split('_')[-1]})" if \
+        sum(t == gtype[x] for t in gtype.values()) > 1 else gtype[x]
+    verdict = {"found": "✓ counts", "excused": "excused (open, inside one drawn room)",
+               "missed": "✗ missed", "missed inside": "✗ missed (door hidden inside a drawn room)"}
+    rows = []
+    for (a, b), kind in edges_of(gt).items():
+        st = d["gt_edges"].get((a, b), "missed")
+        rows.append((f"{name(a)} ↔ {name(b)}", kind, verdict[st], "✓" if (a, b) in mapped else "✗"))
+    return rows
+
+
+def grading_section(slug):
+    fg, fp, _, m, d = region_figures(*WORKED, slug, "worked")
+    gt = load_task(os.path.join(ROOT, "runs", WORKED[0], "gt", f"{WORKED[1]:05d}.json"))
+    pred = load_task(os.path.join(ROOT, "runs", WORKED[0], f"pred_{slug}", f"{WORKED[1]:05d}.json"))
+    g = pd.read_csv(os.path.join(ROOT, "runs", WORKED[0], f"graded_{slug}.csv")).set_index("img_index").loc[WORKED[1]]
+    merged = [r for r in d["regions"] if r["kind"] != "one-to-one"]
+    gtype = {r["id"]: r["type"] for r in gt["rooms"]}
+    mtxt = " + ".join(gtype[x] for x in merged[0]["gt"]) if merged else ""
+    n_missed = sum(v in ("missed", "missed inside") for v in d["gt_edges"].values())
+    n_extra = sum(v in ("wrong", "extra inside") for v in d["pred_edges"].values())
+    rest = ("Every true connection is found and the answer adds none that are wrong." if not (n_missed or n_extra) else
+            f"What it still loses is real: {n_missed} missed true connection{'s' * (n_missed != 1)} and {n_extra} wrong connection{'s' * (n_extra != 1)} in the answer.")
+    crow = "".join(f"<tr><td>{esc(t)}</td><td>{k}</td><td>{esc(v)}</td><td class='num'>{o}</td></tr>" for t, k, v, o in _conn_rows(gt, pred, d))
+    fg2, fp2, _, m2, d2 = region_figures(*COUNTER, slug, "worked")
+    g2 = pd.read_csv(os.path.join(ROOT, "runs", COUNTER[0], f"graded_{slug}.csv")).set_index("img_index").loc[COUNTER[1]]
+    fig = lambda f, c: f'<figure><a href="{IMG_REL}/{f}"><img src="{IMG_REL}/{f}" alt="{esc(c)}"></a><figcaption>{esc(c)}</figcaption></figure>'
+    return f"""<section id="grading"><h2>3. How answers are graded</h2>
+<p>The main grade is the <strong>region grade</strong>. It asks whether the answer describes the same spaces and the same connections as the
+ground truth, while accepting one reasonable difference of representation: two spaces with no wall between them may be drawn as one room
+(or one room as two pieces). Rooms are put in correspondence by <em>where they are drawn</em>, so no graph matching is needed. The older
+<strong>one-to-one grade</strong>, which pairs each true room with at most one answer room, is kept as a secondary table everywhere; it is also the
+only source of shape overlap, door vs. open, side direction and neighbour order.</p>
+<table><thead><tr><th>What the answer does</th><th>Rooms</th><th>Connections</th></tr></thead><tbody>
+<tr><td>Draws a room where the true room is (overlap IoU ≥ 0.5)</td><td>credited</td><td>its connections count</td></tr>
+<tr><td>Draws two rooms that are <strong>open</strong> to each other as one room (kitchen + dining)</td><td>both credited</td>
+<td>the open connection between them is excused; their connections to other rooms count as the drawn room's</td></tr>
+<tr><td>Draws one room as two pieces joined by an open connection (living / dining area)</td><td>credited</td><td>the open link between the pieces is excused</td></tr>
+<tr><td>Absorbs a room into its neighbour across a <strong>door or wall</strong> (bedroom inside the living room)</td><td>the absorbed room is not credited</td>
+<td>the hidden door counts as missed; the absorbed room's other connections count as the drawn room's</td></tr>
+<tr><td>Puts a door between two pieces of one true room</td><td>–</td><td>the door counts as an extra (wrong) connection</td></tr>
+<tr><td>Draws the whole flat as one room</td><td>no credit, unless an open-plan part alone matches the drawn room</td><td>every hidden door counts as missed</td></tr>
+<tr><td>Leaves a room out, or draws it in the wrong place</td><td>not credited</td><td>its connections are missed</td></tr>
+<tr><td>Names a room's type</td><td colspan="2">right if it matches the true room's type; a room drawn over two true rooms carries one type, so at most one of them can be right.
+Rooms that are “unknown” in the ground truth are not scored.</td></tr>
+</tbody></table>
+<details><summary>Exact rules</summary><ul>
+<li><strong>Grouping:</strong> a true room and an answer room are linked when the answer room covers ≥ 60% of the true room, the true room covers ≥ 60%
+of the answer room, or the one-to-one matching paired them. Each connected group of linked rooms is a region (one-to-one, merge, split, or complex).
+A region is kept only if its true rooms and its answer rooms overlap with IoU ≥ 0.5.</li>
+<li><strong>Connections:</strong> both graphs are contracted region by region (every room replaced by its region) and compared as sets of region pairs;
+door vs. open is ignored here, as in the one-to-one connection F1. A connection inside one region is excused if it is open and counts (missed or extra) if
+it is a door.</li>
+<li><strong>Rooms:</strong> a region is <em>open-plan</em> if its true rooms are joined to each other only by open connections, and the answer joins its
+pieces only by open connections. Rooms in one-to-one and open-plan regions are credited, and so are one-to-one matches. In a merge that is not open-plan
+as a whole, an open-plan group of its true rooms is still credited if the drawn room alone overlaps that group with IoU ≥ 0.5.</li>
+<li>Code: <code>src/floorgraph/regions.py</code>, tested in <code>tests/test_regions.py</code>; the grader writes both grades into every
+<code>graded_*.csv</code>.</li></ul></details>
+<h3>Worked example: an open-plan merge that counts</h3>
+<p>Test image {WORKED[1]}, a small {g.render_style} plan with {int(g.n_gt_rooms)} rooms. The {esc(mtxt)} form one open space, and the trained model drew
+them as a single room. Under one-to-one matching only one of the {len(merged[0]['gt']) if merged else 0} can be paired with it, the others count as
+missed, and so does every connection that touches them: room F1 {fmt(g.room_f1)}, connection F1 {fmt(g.edge_f1)}. The region grade treats the open space as
+one region: room F1 {fmt(g.region_f1)}, connection F1 {fmt(g.region_edge_f1)}. {rest}</p>
+<div class="panels">{fig(fg, "Ground truth (blue: credited; grey line: open connection excused)")}{fig(fp, "Trained model's answer (green/red: type right/wrong)")}</div>
+<table class="compact"><thead><tr><th>True connection</th><th>Kind</th><th>Region grade</th><th>One-to-one</th></tr></thead><tbody>{crow}</tbody></table>
+<h3>Counter-example: a merge that partly counts</h3>
+<p>Test image {COUNTER[1]}. The answer drew the open-plan living room, kitchen and hall as one room, which counts, but it also took in the bedroom
+behind a door, which doesn't: the bedroom is not credited (orange) and its door is a missed connection (red). Everything else keeps its credit:
+connection F1 {fmt(g2.region_edge_f1)} under the region grade against {fmt(g2.edge_f1)} one-to-one; room F1 {fmt(g2.region_f1)} against {fmt(g2.room_f1)}.</p>
+<div class="panels">{fig(fg2, "Ground truth")}{fig(fp2, "Trained model's answer")}</div>
+</section>"""
+
+
 def metric_table(rows, cols, head):
     """rows: [(label, {metric: value})]."""
     h = "<table><thead><tr><th>" + esc(head) + "</th>" + "".join(f"<th>{esc(c)}</th>" for c, _ in rows) + "</tr></thead><tbody>"
@@ -583,33 +686,50 @@ def results_section(slug, base=None):
     bst = summary_rows("test", base) if base else None
     if bt is not None:
         cols = [("Untrained (format repaired)", bt[bt.difficulty == "all"].iloc[0].to_dict())] + cols
-    tbl = ('<h3>Held-out scores only (test set, 150 images)</h3>'
-           '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote.</p>'
-           + metric_table(cols, METRICS, "Metric (test, held out)") +
-           ('<p class="note">The untrained model\'s type, door/open and direction scores come only from the few rooms and connections it matched '
-            '(see section 5), so they are not comparable to the trained model\'s. “Format repaired” means two mechanical fixes to the '
-            'untrained answers before grading (see section 5).</p>' if bt is not None else '') +
-           ('<details><summary>The same table with the untrained model graded strictly (answers exactly as written)</summary>'
+    tbl = ('<h3>Held-out scores (test set, 150 images)</h3>'
+           '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote. Region grade (section 3).</p>'
+           + metric_table(cols, METRICS_PRIMARY, "Metric (test, held out)") +
+           ('<p class="note">“Format repaired” means two mechanical fixes to the untrained answers before grading (section 6). The untrained '
+            'model\'s type score comes only from the few rooms it got credit for, so it is not comparable to the trained model\'s.</p>'
+            if bt is not None else '') +
+           '<h3>Secondary: one-to-one grade (test)</h3>'
+           '<p>Each true room paired with at most one answer room (Hungarian matching, IoU ≥ 0.5). Stricter about merged rooms; also the only '
+           'source of shape overlap, door vs. open, direction and neighbour order.</p>'
+           + metric_table(cols, METRICS, "Metric (test, held out, one-to-one)") +
+           ('<details><summary>Both tables with the untrained model graded strictly (answers exactly as written)</summary>'
+            + metric_table([("Untrained (strict)", bst[bst.difficulty == "all"].iloc[0].to_dict()), ("Trained", allt)], METRICS_PRIMARY,
+                           "Region grade (test)")
             + metric_table([("Untrained (strict)", bst[bst.difficulty == "all"].iloc[0].to_dict()), ("Trained", allt)], METRICS,
-                           "Metric (test, held out)") + '</details>' if bst is not None else '') +
+                           "One-to-one (test)") + '</details>' if bst is not None else '') +
            '<details><summary>Trained model on the validation images too (not held out)</summary>'
+           + metric_table([("Validation (60, not held out*)", allv), ("Test (150, held out)", allt)], METRICS_PRIMARY,
+                          "Region grade (trained model)")
            + metric_table([("Validation (60, not held out*)", allv), ("Test (150, held out)", allt)], METRICS,
-                          "Metric (trained model)") + HELD_NOTE + '</details>')
+                          "One-to-one (trained model)") + HELD_NOTE + '</details>')
     charts = []
-    for m, name in (("room_f1", "Rooms found (F1)"), ("type_acc", "Room type correct"), ("edge_f1", "Connections (F1)")):
+    for m, name in (("region_f1", "Rooms found (F1)"), ("region_type_acc", "Room type correct"), ("region_edge_f1", "Connections (F1)")):
         vals = {(r.difficulty, r.render_style): getattr(r, m) for r in stt.itertuples() if r.difficulty != "all"}
         charts.append(f'<div class="smallmult"><div class="sm-title">{esc(name)}</div>' +
                       grouped_bars(["small", "medium", "large"],
                                    [("original", "var(--series-1)"), ("clean", "var(--series-2)")], vals,
-                                   fmtv=(lambda v: f"{100 * v:.0f}%") if m == "type_acc" else (lambda v: f"{v:.1f}"))
+                                   fmtv=(lambda v: f"{100 * v:.0f}%") if m == "region_type_acc" else (lambda v: f"{v:.1f}"))
                       + "</div>")
-    detail = stt[stt.difficulty != "all"][["difficulty", "render_style", "n"] + [m for m, _ in METRICS]]
-    dt = "<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th>" + "".join(f"<th>{esc(n)}</th>" for _, n in METRICS) + "</tr></thead><tbody>"
-    for r in detail.itertuples(index=False):
-        d = r._asdict()
-        dt += f"<tr><td>{d['difficulty']}</td><td>{d['render_style']}</td><td class='num'>{d['n']}</td>" + \
-              "".join(f"<td class='num'>{fmt(d[m], m)}</td>" for m, _ in METRICS) + "</tr>"
-    dt += "</tbody></table>"
+
+    def strata_metric_table(metrics):
+        detail = stt[stt.difficulty != "all"]
+        t = "<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th>" + "".join(f"<th>{esc(n)}</th>" for _, n in metrics) + "</tr></thead><tbody>"
+        for r in detail.to_dict("records"):
+            t += f"<tr><td>{r['difficulty']}</td><td>{r['render_style']}</td><td class='num'>{r['n']}</td>" + \
+                 "".join(f"<td class='num'>{fmt(r[m], m)}</td>" for m, _ in metrics) + "</tr>"
+        return t + "</tbody></table>"
+    dt = "<h4>Region grade</h4>" + strata_metric_table(METRICS_PRIMARY) + "<h4>One-to-one</h4>" + strata_metric_table(METRICS)
+    order = {"small": 0, "medium": 1, "large": 2}
+    strata = sorted([(f"{r.difficulty}, {r.render_style}", r.edge_f1_set, r.region_edge_f1) for r in stt.itertuples() if r.difficulty != "all"],
+                    key=lambda r: (order[r[0].split(",")[0]], r[0]))
+    strata.append(("all test images", allt["edge_f1_set"], allt["region_edge_f1"]))
+    gap = dumbbell(strata, "one-to-one", "region grade")
+    big = max(strata[:-1], key=lambda r: r[2] - r[1])
+    small_ = min(strata[:-1], key=lambda r: r[2] - r[1])
 
     # types by style (test)
     r = pd.read_csv(os.path.join(ROOT, "runs", "test", f"rooms_{slug}.csv"))
@@ -628,15 +748,21 @@ def results_section(slug, base=None):
     c = k[k.render_style == "clean"]
     top = c[~c.ok].groupby(["gt_type", "pred_type"]).size().sort_values(ascending=False).head(6)
     confusions = ", ".join(f"{g} → {p} ({n})" for (g, p), n in top.items())
-    return f"""<section id="results"><h2>3. Results (trained model)</h2>
-<p>Rooms are matched to ground truth by polygon overlap (IoU ≥ 0.5); everything else is scored through that matching.
-Answers that never finished count as empty. Test scores are close to validation, so the model holds up on plans that played no part in training.</p>
+    return f"""<section id="results"><h2>4. Results (trained model)</h2>
+<p>Region grade unless marked otherwise; answers that never finished count as empty. Test scores are close to validation, so the model holds up on
+plans that played no part in training.</p>
 {tbl}
 <h3>By plan size and style (test set)</h3>
 <div class="legend"><span><i style="background:var(--series-1)"></i>original</span><span><i style="background:var(--series-2)"></i>clean</span></div>
 <div class="smallmults">{''.join(charts)}</div>
-<details><summary>Full table by difficulty and style (test)</summary>{dt}</details>
+<details><summary>Full tables by difficulty and style (test)</summary>{dt}</details>
+<h3>How much the region grade changes connection scores</h3>
+<p>Connection F1 under one-to-one matching (counted as room pairs, like the region grade) and under the region grade. The gap is the credit
+for open-plan merges and splits alone: largest for {big[0]} plans (+{big[2] - big[1]:.2f}), smallest for {small_[0]} (+{small_[2] - small_[1]:.2f}).</p>
+<div class="legend"><span><i style="background:var(--text-secondary)"></i>one-to-one</span><span><i style="background:var(--series-1)"></i>region grade</span></div>
+{gap}
 <h3>Room types depend on the drawing style</h3>
+<p class="note">This part uses the rooms matched one-to-one, so each type is compared with exactly one true room.</p>
 <p>On original plans the model types {fmt(k[k.render_style == 'original'].ok.mean(), 'type_acc')} of rooms correctly; on clean renders
 {fmt(c.ok.mean(), 'type_acc')}. Clean renders have no labels or fixtures, so many rooms are genuinely ambiguous. The bigger
 problem is confidence: when wrong, the model still reports about {conf.loc['clean', False]:.2f} (clean) and
@@ -776,9 +902,10 @@ def shape_section(slug, base):
         unt = (f" The untrained model, even format-repaired, puts only {100 * (dfb.best_iou >= 0.5).mean():.0f}% of true rooms above the threshold; "
                f"{100 * (dfb.best_iou < 0.1).mean():.0f}% have essentially nothing drawn on them (IoU below 0.1). Its {len(mb)} found rooms sit "
                f"{mb.wall_err_pct.median():.1f}% of the image away from the true walls, about {mb.wall_err_pct.median() / werr:.0f}× the trained model's distance.")
-    return f"""<section id="shapes"><h2>4. Where rooms are drawn</h2>
-<p>Room shape overlap in more detail, on the {n:,} true rooms of the held-out test set. A room counts as found when the official matching pairs it with
-an answer room at IoU ≥ 0.5; here we also look at the rooms that weren't found, and at how close the found ones are.</p>
+    return f"""<section id="shapes"><h2>5. Where rooms are drawn</h2>
+<p>Room shape overlap in more detail, on the {n:,} true rooms of the held-out test set. This section looks at rooms one by one, so it uses the
+one-to-one matching: a room counts as found when it is paired with an answer room at IoU ≥ 0.5. It also looks at the rooms that weren't found,
+and at how close the found ones are. Its “merged with a neighbour” category is what the region grade (section 3) partly forgives.</p>
 {tiles_h}
 <h3>Best overlap of every true room</h3>
 <p>For each true room, the highest IoU any answer room reaches with it, whether or not the two were matched. The trained model's rooms are mostly
@@ -807,7 +934,6 @@ are real mistakes; most of them involve a space the annotators left untyped (“
 {chart_c}
 <details><summary>Most common merged pairs</summary><table><thead><tr><th>True room types</th><th>Ground-truth connection</th><th>Pairs</th></tr></thead>
 <tbody>{tab_c}</tbody></table></details>
-{regions_block(slug, base)}
 <h3>Small rooms are found less often</h3>
 <p>True rooms in fifths by size (share of the plan's room area). The smallest fifth (closets, WCs, small balconies) is found far less often
 ({100 * qt.found.iloc[0]:.0f}%, against {100 * qt.found.iloc[-1]:.0f}% for the largest), and larger rooms also fit more closely
@@ -830,76 +956,6 @@ four corners in the ground truth (against {100 * close_complex:.0f}% of closer r
 {100 * tail_diff:.0f}% of them (against {100 * close_diff:.0f}%), so the error is more often a simplified shape than a shifted one.</p>
 {chart_f}
 </section>"""
-
-
-def regions_block(slug, base):
-    """Region grade (credit for merged / split rooms) on the test set, from scripts/grade_regions.py."""
-    jp = os.path.join(ROOT, "reports", "regions_test.json")
-    cp = os.path.join(ROOT, "runs", "test", f"regions_{slug}.csv")
-    if not (os.path.exists(jp) and os.path.exists(cp)):
-        return ""
-    R = json.load(open(jp))
-    a = R["models"][slug]
-    lslug = f"{base}_lenient" if base else None
-    b = R["models"].get(lslug)
-    df = pd.read_csv(cp)
-    ma, ta, rec = a["means"], a["totals"], a["recovered"]
-    rows = [("Rooms (F1)", "room_f1", "region_f1", None), ("Room type correct", "type_acc", "region_type_acc", "type_acc"),
-            ("Connections (F1)", "edge_f1", "region_edge_f1", None)]
-    head = "<tr><th>Metric</th><th>Trained: official</th><th>Trained: region grade</th>" + (
-        "<th>Untrained (format repaired): official</th><th>Untrained: region grade</th>" if b else "") + "</tr>"
-    body = ""
-    for name, o, r, f in rows:
-        body += (f"<tr><td>{name}</td><td class='num'>{fmt(ma[o], f or '')}</td><td class='num'>{fmt(ma[r], f or '')}</td>" +
-                 (f"<td class='num'>{fmt(b['means'][o], f or '')}</td><td class='num'>{fmt(b['means'][r], f or '')}</td>" if b else "") + "</tr>")
-    body += (f"<tr><td>Connections (F1), one-to-one rooms, counted as pairs <span class='n'>(baseline for the region grade)</span></td>"
-             f"<td class='num' colspan='2'>{fmt(ma['edge_f1_set'])}</td>" + (f"<td class='num' colspan='2'>{fmt(b['means']['edge_f1_set'])}</td>" if b else "") + "</tr>")
-    strata = []
-    for (dif, sty), g in df.groupby(["difficulty", "render_style"]):
-        strata.append((f"{dif}, {sty}", float(g.edge_f1_set.mean()), float(g.region_edge_f1.mean())))
-    order = {"small": 0, "medium": 1, "large": 2}
-    strata.sort(key=lambda r: (order[r[0].split(",")[0]], r[0]))
-    strata.append(("all test images", float(df.edge_f1_set.mean()), float(df.region_edge_f1.mean())))
-    chart = dumbbell(strata, "one-to-one", "region grade")
-    big = max(strata[:-1], key=lambda r: r[2] - r[1])
-    small_ = min(strata[:-1], key=lambda r: r[2] - r[1])
-    e, rr = rec["edge"], rec["rooms"]
-    unt = ""
-    if b:
-        tb = b["totals"]
-        unt = (f"<p>The untrained model gains little ({fmt(b['means']['edge_f1_set'])} → {fmt(b['means']['region_edge_f1'])} connection F1): its merged "
-               f"regions hide {tb['n_internal_door']} true doors, which count as missed, and only {tb['n_merge_open'] + tb['n_complex_open']} of its {tb['n_merge'] + tb['n_complex']} merged "
-               f"or tangled regions are open-plan, so they earn no room credit ({tb['n_gt_credited']} of {tb['n_gt_rooms']:,} true rooms credited, "
-               f"against {tb['n_gt_matched']} matched officially).</p>")
-    return f"""<h3>Credit for alternative representations (region grade)</h3>
-<p>The official grade pairs rooms one-to-one, so when two true rooms are drawn as one, one of them goes unmatched and every connection touching
-it is lost, including those of correctly drawn rooms branching off it. The <strong>region grade</strong> groups rooms by location instead
-and compares the graphs at that level. It adds to the official grade; it doesn't replace it.</p>
-<ul>
-<li><strong>Grouping:</strong> a true room and an answer room are linked when one covers at least {int(100 * R['cover'])}% of the other (or the official
-matching paired them); each linked group is a region (one-to-one, merge, split, or complex), kept if its true and answer rooms overlap with IoU ≥ {R['region_iou']}.
-Room location decides correspondence, so no graph matching is needed.</li>
-<li><strong>Connections:</strong> both graphs are merged region by region and compared as region pairs. A connection inside a region is judged by kind:
-an <em>open</em> connection between two true rooms drawn as one is excused (there is no wall to draw); a <em>door</em> hidden inside a merge counts as missed,
-and a door the answer adds inside one true room counts as extra. So drawing the whole flat as one room doesn't pay.</li>
-<li><strong>Rooms:</strong> credited when matched one-to-one or officially, or when they lie in an <em>open-plan</em> region (the merged true rooms are joined only by open
-connections, or the answer joins its split pieces only by open connections). In a merge that also takes in a room behind a door, the open-plan part still counts if the
-answer room alone covers it with IoU ≥ {R['region_iou']}.</li>
-</ul>
-<table><thead>{head}</thead><tbody>{body}</tbody></table>
-<p>On the {len(df)} test images the trained model's connection F1 rises from {fmt(e['mean_x'])} to {fmt(e['mean_y'])}
-({e['diff']:+.2f} [{e['ci'][0]:+.2f}, {e['ci'][1]:+.2f}]; better on {e['better']} images, the same on {e['same']}, worse on {e['worse']}; Wilcoxon p &lt; 0.001)
-and room F1 from {fmt(rr['mean_x'])} to {fmt(rr['mean_y'])}. Its regions: {ta['n_one_to_one']:,} one-to-one, {ta['n_merge']} merges
-({ta['n_merge_open']} open-plan) covering {ta['n_gt_in_merge']} true rooms, {ta['n_split']} splits ({ta['n_split_open']} open) and {ta['n_complex']} complex.
-Inside merged regions, {ta['n_internal_open']} open connections were excused and {ta['n_internal_door']} hidden doors counted as missed.
-Room types drop slightly ({fmt(ma['type_acc'], 'type_acc')} → {fmt(ma['region_type_acc'], 'type_acc')}): a merged room carries one type, so the other rooms in
-it are usually typed wrong.</p>
-{unt}
-<div class="legend"><span><i style="background:var(--text-secondary)"></i>connections F1, one-to-one rooms</span><span><i style="background:var(--series-1)"></i>region grade</span></div>
-{chart}
-<p class="note">Trained model, test set. The one-to-one baseline counts connections as region pairs like the region grade (it differs slightly from the official
-connection F1, which counts each door of a multi-door pair), so the gap is the credit from merges and splits alone. Largest gain:
-{big[0]} (+{big[2] - big[1]:.2f}); smallest: {small_[0]} (+{small_[2] - small_[1]:.2f}).</p>"""
 
 
 def load_compare(slug, base, split="val"):
@@ -940,7 +996,7 @@ used to choose which checkpoint to keep (the final step won, so in practice the 
 held out for the trained model; the 150 test images are, and were used for nothing else.</p>"""
 
 
-PCT_METRICS = {"parse_ok", "type_acc", "edge_kind_acc", "dir_acc", "order_acc"}
+PCT_METRICS = {"parse_ok", "type_acc", "region_type_acc", "edge_kind_acc", "dir_acc", "order_acc"}
 
 
 def median_best_iou(split, slug):
@@ -971,26 +1027,26 @@ def median_best_iou(split, slug):
 SPLIT_NAME = {"test": "test", "val": "validation"}
 
 
-def strata_table(strata):
+def strata_table(strata, rk="region_f1", ek="region_edge_f1"):
     rows = "".join(
         f"<tr><td>{s['difficulty']}</td><td>{s['style']}</td><td class='num'>{s['n']}</td>"
         f"<td class='num'>{fmt(s['parse_ok_b'], 'parse_ok')} → {fmt(s['parse_ok_a'], 'parse_ok')}</td>"
-        f"<td class='num'>{fmt(s['room_f1_b'])} → {fmt(s['room_f1_a'])}</td>"
-        f"<td class='num'>{fmt(s['edge_f1_b'])} → {fmt(s['edge_f1_a'])}</td></tr>"
+        f"<td class='num'>{fmt(s[rk + '_b'])} → {fmt(s[rk + '_a'])}</td>"
+        f"<td class='num'>{fmt(s[ek + '_b'])} → {fmt(s[ek + '_a'])}</td></tr>"
         for s in sorted(strata, key=lambda s: (["small", "medium", "large"].index(s["difficulty"]), s["style"])))
     return ("<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th>"
             f"<th>Connections F1</th></tr></thead><tbody>{rows}</tbody></table>")
 
 
 def compare_block(cmp_, base):
-    """Format-repaired comparison first (the test of understanding), then the strict grade, for one split."""
+    """Region grade first (format repaired, then strict), each with its one-to-one counterpart as a secondary table."""
     split = cmp_["split"]
     nm = SPLIT_NAME[split]
     S, L = cmp_["strict"], cmp_["lenient"]
     sname = {r["metric"]: r for r in S["rows"]}
     lname = {r["metric"]: r for r in L["rows"]}
     vals = {}
-    keys = [("parse_ok", "Valid JSON"), ("room_f1", "Rooms F1"), ("type_acc", "Types*"), ("edge_f1", "Conn. F1")]
+    keys = [("parse_ok", "Valid JSON"), ("region_f1", "Rooms F1"), ("region_type_acc", "Types*"), ("region_edge_f1", "Conn. F1")]
     for m, lab in keys:
         vals[(lab, "untrained")] = lname[m]["mean_b"]
         vals[(lab, "trained")] = lname[m]["mean_a"]
@@ -1005,31 +1061,35 @@ def compare_block(cmp_, base):
     n_ok = fb.get("ok", 0)
     return f"""<div class="legend"><span><i style="background:var(--series-3)"></i>untrained (format repaired)</span><span><i style="background:var(--series-1)"></i>trained</span></div>
 <div class="wide">{chart}</div>
-<p class="note">Means over all {L['n_images']} {nm} images, untrained answers format-repaired; *room types are scored only on images where a room
-was matched ({lname['type_acc']['n_b']} for the untrained model).</p>
-<h3>Paired comparison, {nm} set (format repaired)</h3>
+<p class="note">Region grade, means over all {L['n_images']} {nm} images, untrained answers format-repaired; *room types are scored only on images where a
+room was credited ({lname['region_type_acc']['n_b']} for the untrained model).</p>
+<h3>Paired comparison, {nm} set (region grade, format repaired)</h3>
 <p>Before grading, the untrained answers get two mechanical repairs: a bare list of rooms is wrapped as <code>{{"rooms": [...]}}</code>, and
 polygons written as flat number lists are paired up into points. Nothing else changes, so this measures whether the model understood the plan,
 not whether it followed the output format. The trained model's answers need no repair{"" if n_cut_a == 0 else f" ({n_cut_a} were cut off and still score 0)"}.</p>
 {compare_table(L['rows'], fmt)}
-<h3>By plan size and style, {nm} (format repaired; untrained → trained)</h3>
+<h3>By plan size and style, {nm} (region grade, format repaired; untrained → trained)</h3>
 {strata_table(L['strata'])}
+<h3>Secondary: one-to-one grade, {nm} set (format repaired)</h3>
+{compare_table(L['rows_one'], fmt)}
+<details><summary>By plan size and style, {nm} (one-to-one, format repaired)</summary>{strata_table(L['strata'], 'room_f1', 'edge_f1')}</details>
 <h3>Strict grading, {nm} set (answers graded exactly as written)</h3>
 <p>Only {n_ok} of {nb} untrained answers were well-formed as written; the rest failed on format or never finished:</p>
 <table><thead><tr><th>Untrained answer format</th><th>Images</th></tr></thead><tbody>{fmt_rows}</tbody></table>
 <p>Graded strictly, the untrained model gives a usable answer {fmt(sname['parse_ok']['mean_b'], 'parse_ok')} of the time (repaired:
-{fmt(lname['parse_ok']['mean_b'], 'parse_ok')}), and its room F1 drops from {fmt(lname['room_f1']['mean_b'])} to {fmt(sname['room_f1']['mean_b'])}
-({psb['matched']} of {psb['gt_rooms']:,} rooms) and connection F1 from {fmt(lname['edge_f1']['mean_b'])} to {fmt(sname['edge_f1']['mean_b'])}.
+{fmt(lname['parse_ok']['mean_b'], 'parse_ok')}), and its region-grade room F1 drops from {fmt(lname['region_f1']['mean_b'])} to {fmt(sname['region_f1']['mean_b'])}
+and connection F1 from {fmt(lname['region_edge_f1']['mean_b'])} to {fmt(sname['region_edge_f1']['mean_b'])}.
 Either way the gap to the trained model is almost entirely about reading the plan, not the format.</p>
 {compare_table(S['rows'], fmt)}
-<details><summary>By plan size and style, {nm} (strict; untrained → trained)</summary>{strata_table(S['strata'])}</details>"""
+<details><summary>Strict, one-to-one grade, and by plan size and style ({nm})</summary>{compare_table(S['rows_one'], fmt)}
+{strata_table(S['strata'])}</details>"""
 
 
 def base_section(slug, base):
     T = load_compare(slug, base, "test") if base else None
     V = load_compare(slug, base, "val") if base else None
     if T is None and V is None:
-        return """<section id="baseline"><h2>5. Before vs. after training</h2>
+        return """<section id="baseline"><h2>6. Before vs. after training</h2>
 <div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B has not been graded yet.</div></section>"""
     main = T or V
     S = main["lenient"]
@@ -1045,12 +1105,13 @@ def base_section(slug, base):
     if T is not None and V is not None:
         val_part = f"""<details class="split"><summary>The same comparison on the 60 validation images (not held out for the trained model)</summary>
 {HELD_NOTE}{compare_block(V, base)}</details>"""
-    return f"""<section id="baseline"><h2>5. Before vs. after training</h2>
+    return f"""<section id="baseline"><h2>6. Before vs. after training</h2>
 <p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
 {S['n_images']} {SPLIT_NAME[split]} images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
 cannot do the task and one that mostly can.</strong> Even with its formatting mistakes repaired, the untrained model writes
-plausible-looking rooms with sensible types but cannot place them: of {pb['gt_rooms']:,} true rooms it matches {pb['matched']} ({100 * pb['matched'] / pb['gt_rooms']:.1f}%), against
-{pa['matched']:,} ({100 * pa['matched'] / pa['gt_rooms']:.0f}%) after training, and {pb['edge_tp']} of its {pb['pred_edges']:,} connections match.{med_txt}</p>
+plausible-looking rooms with sensible types but cannot place them: under the region grade, {pb['credited']} of {pb['gt_rooms']:,} true rooms
+({100 * pb['credited'] / pb['gt_rooms']:.1f}%) get credit, against {pa['credited']:,} ({100 * pa['credited'] / pa['gt_rooms']:.0f}%) after training, and
+{pb['region_edge_tp']} of its {pb['region_pred_edges']:,} connections count as right.{med_txt}</p>
 <p class="note">{held}</p>
 {compare_block(main, base)}
 <details><summary>How the comparison is computed</summary>
@@ -1058,13 +1119,14 @@ plausible-looking rooms with sensible types but cannot place them: of {pb['gt_ro
 <li><strong>Paired:</strong> both models answered the same images, so each image gives one difference (trained minus untrained).</li>
 <li><strong>Test:</strong> Wilcoxon signed-rank on per-image scores (no normality assumption); exact McNemar test for the yes/no
 “valid JSON” outcome. Two-sided. p-values are Holm-corrected across the metrics in each table.</li>
+<li><strong>Grades:</strong> the main tables use the region grade (section 3); each has a one-to-one table below it.</li>
 <li><strong>Format repair:</strong> the main tables grade the untrained answers after two mechanical fixes (bare list → wrapped; flat
 coordinates → points). The strict tables grade every answer exactly as written; that is the stricter, format-sensitive view.</li>
 <li><strong>95% CI:</strong> bootstrap of the mean difference, {main['bootstrap']:,} resamples, resampling <em>plans</em> rather than images,
 because each plan appears twice (original and clean) and the two are not independent.</li>
 <li><strong>Effect size:</strong> matched-pairs rank-biserial correlation, from −1 (untrained always better) to +1 (trained always better).</li>
-<li><strong>Small n:</strong> shape overlap and room types exist only where a room was matched, so they are compared on the few images where
-both models matched one; read them as indicative. Direction, door/open and order need matched connections, which the untrained model almost never has.</li>
+<li><strong>Small n:</strong> room types (and, one-to-one, shape overlap) exist only where a room got credit, so they are compared on the images where
+both models have one; read them as indicative. Direction, door/open and order need matched connections, which the untrained model almost never has.</li>
 <li><strong>Held out:</strong> the test images were used for nothing else, for either model. The validation images were not trained on,
 but their loss picked the trained model's checkpoint (the final step won, so the choice changed nothing); that comparison is shown separately below.</li>
 </ul></details>
@@ -1084,22 +1146,24 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>6. Examples</h2>',
+    h = ['<section id="examples"><h2>7. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
-         f'<span><i style="background:{EDGE_OK}"></i>ground truth: room found</span>'
+         'Coloured by the region grade (section 3). '
+         f'<span><i style="background:{EDGE_OK}"></i>ground truth: room credited</span>'
          f'<span><i style="background:{GOOD}"></i>✓ type right</span>'
          f'<span><i style="background:{BAD}"></i>✗ type wrong</span>'
-         f'<span><i class="dash" style="border-color:{EXTRA}"></i>+ extra room (no match)</span>'
-         f'<span><i class="dash" style="border-color:{MISSED}"></i>− missed room</span>'
+         f'<span><i class="dash" style="border-color:{EXTRA}"></i>+ extra room (no credit)</span>'
+         f'<span><i class="dash" style="border-color:{MISSED}"></i>− room not credited (missed, or merged across a wall/door)</span>'
          f'<span><i style="background:{NEUTRAL}"></i>ground truth “unknown” (type not scored)</span><br>'
-         f'Lines join connected rooms: <b style="color:{EDGE_OK}">blue</b> = matches ground truth, '
-         f'<b style="color:{BAD}">red</b> = wrong (answer) or missed (ground truth); solid = door, dashed = open; '
+         f'Lines join connected rooms: <b style="color:{EDGE_OK}">blue</b> = counts as right, '
+         f'<b style="color:{BAD}">red</b> = wrong (answer) or missed (ground truth), '
+         f'<b style="color:{NEUTRAL}">grey</b> = open connection inside one drawn room (excused); solid = door, dashed = open; '
          'a square marks a connection to the outside. Numbers after a type are the model’s confidence.</div>']
     for n, (split, idx, title, text) in enumerate(EXAMPLES, 1):
         meta = items[split].loc[idx]
         g = graded[split].set_index("img_index").loc[idx]
         raw = out_raw[split].loc[idx]
-        fn_g, fn_p, wrong = example_figures(split, idx, slug, "trained", rooms[split])
+        fn_g, fn_p, wrong, _, _ = region_figures(split, idx, slug, "trained")
         cut_now = str(out_raw[split].loc[idx].get("finish_reason", "")) == "length"
         panels = [(fn_g, "Ground truth"),
                   (fn_p, "Trained model's answer (cut off: nothing to draw)" if cut_now else "Trained model's answer")]
@@ -1110,12 +1174,12 @@ def examples_section(slug, base):
             gb_row = bs["graded"].set_index("img_index").loc[idx]
             cat = (bs["cmp"] or {}).get("format_b_by_id", {}).get(str(idx), "ok")
             if bs["graded_l"] is not None and cat not in ("ok", "cut off"):
-                _, fn_b, _ = example_figures(split, idx, f"{base}_lenient", "base", bs["rooms_l"])
+                _, fn_b, _, _, _ = region_figures(split, idx, f"{base}_lenient", "base")
                 cap = f"Untrained model's answer, format repaired (as written: {cat})"
                 mrow.insert(0, ("Untrained (strict)", gb_row))
                 mrow.insert(0, ("Untrained (format repaired)", bs["graded_l"].set_index("img_index").loc[idx]))
             else:
-                _, fn_b, _ = example_figures(split, idx, base, "base", bs["rooms"])
+                _, fn_b, _, _, _ = region_figures(split, idx, base, "base")
                 cap = "Untrained model's answer" + (f" ({cat})" if cat != "ok" else "")
                 mrow.insert(0, ("Untrained", gb_row))
             panels.append((fn_b, cap))
@@ -1128,10 +1192,11 @@ def examples_section(slug, base):
                        for f, c in panels)
         if not have_base:
             figs += '<figure class="placeholder"><div>Untrained model\'s answer<br><em>pending</em></div></figure>'
-        cols = [("room_f1", "rooms F1"), ("room_miou", "shape IoU"), ("type_acc", "types"), ("edge_f1", "connections F1"),
-                ("dir_acc", "directions")]
-        mt = "<table class='compact'><thead><tr><th></th>" + "".join(f"<th>{c}</th>" for _, c in cols) + \
-             "<th>rooms (true / answered)</th></tr></thead><tbody>"
+        cols = [("region_f1", "rooms F1"), ("region_type_acc", "types"), ("region_edge_f1", "connections F1"),
+                ("room_f1", "rooms F1"), ("edge_f1", "connections F1"), ("room_miou", "shape IoU"), ("dir_acc", "directions")]
+        mt = ("<table class='compact'><thead><tr><th></th><th colspan='3'>Region grade (primary)</th>"
+              "<th colspan='4'>One-to-one matching</th><th></th></tr><tr><th></th>" + "".join(f"<th>{c}</th>" for _, c in cols) +
+              "<th>rooms (true / answered)</th></tr></thead><tbody>")
         for lab, r in mrow:
             mt += f"<tr><td>{lab}</td>" + "".join(f"<td class='num'>{fmt(r[m], m)}</td>" for m, _ in cols) + \
                   f"<td class='num'>{int(r['n_gt_rooms'])} / {int(r['n_pred_rooms'])}</td></tr>"
@@ -1233,7 +1298,9 @@ def main():
     cmp_ = load_compare(a.slug, a.base, "test") or load_compare(a.slug, a.base, "val")
     if cmp_:
         pb = cmp_["lenient"]["pooled"]["b"]
+        pb = dict(pb, matched=pb["credited"])
         rf = {r["metric"]: r for r in cmp_["lenient"]["rows"]}
+        rf["room_f1"], rf["edge_f1"] = rf["region_f1"], rf["region_edge_f1"]
         rs = {r["metric"]: r for r in cmp_["strict"]["rows"]}
         n = cmp_["strict"]["n_images"]
         where = "the same held-out test images" if cmp_["split"] == "test" else "validation images, not held out for the trained model"
@@ -1241,24 +1308,25 @@ def main():
                      f"{100 * pb['matched'] / pb['gt_rooms']:.1f}% of rooms "
                      f"(room F1 {rf['room_f1']['mean_b']:.2f} vs. {rf['room_f1']['mean_a']:.2f} after; connection F1 {rf['edge_f1']['mean_b']:.3f} vs. "
                      f"{rf['edge_f1']['mean_a']:.2f}). Graded strictly, only {100 * rs['parse_ok']['mean_b']:.0f}% of its answers were in the required format. "
-                     f"The trained model found more rooms on {rf['room_f1']['wins']} of {n} images and fewer on none "
-                     f"({rf['room_f1']['ties']} ties; paired Wilcoxon, p &lt; 0.001).")
+                     f"The trained model found more rooms on {rf['room_f1']['wins']} of {n} images and fewer on "
+                     f"{rf['room_f1']['losses'] or 'none'} ({rf['room_f1']['ties']} the same; paired Wilcoxon, p &lt; 0.001).")
     else:
         base_line = "Baseline (untrained model) results are pending."
     summary = f"""<div class="summary"><strong>In short.</strong> A Qwen3.5-4B vision-language model, fine-tuned for one epoch on
 41,450 CubiCasa5K floor-plan images, reads a plan and writes its room graph as JSON. On 150 unseen test plans it finds
-{100 * at.room_f1:.0f}% of rooms (F1 {at.room_f1:.2f}) with {100 * at.room_miou:.0f}% mean shape overlap, types {100 * at.type_acc:.0f}% correctly,
-and recovers {100 * at.edge_f1:.0f}% of connections (F1 {at.edge_f1:.2f}). Directions and neighbour order are right 98–99% of the time for
+{100 * at.region_recall:.0f}% of rooms (F1 {at.region_f1:.2f}) with {100 * at.room_miou:.0f}% mean shape overlap, types {100 * at.region_type_acc:.0f}% correctly,
+and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_edge_f1:.2f}), under the region grade (section 3), which accepts open-plan
+spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,

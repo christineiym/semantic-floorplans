@@ -142,14 +142,16 @@ python scripts/check_sft.py runs/train/sft.jsonl
 3. **Connections:** which rooms connect, to each other and to the outside, and whether each is a door or open.
 4. **Sides:** the compass direction of the side each connection is on, and the clockwise order of neighbours around each room.
 
-**Four ways of grading,** each answering a different question:
+**Grades.** The region grade is the primary (official) grade; the one-to-one grade is reported next to it as a secondary table. The grader writes both into every `graded_*.csv`.
 
 | Grade | Question | How | Where |
 |---|---|---|---|
-| **Official (strict)** | Did the model produce the graph, as written? | Answers are parsed as written; rooms are matched one-to-one by polygon IoU (Hungarian, IoU ≥ 0.5), and everything else is scored through that matching. Cut-off answers score zero. | `grader.py`; `run_benchmark.py grade` |
-| **Format repaired** | Did it understand the plan, whatever the output format? | Two mechanical fixes before the official grade: a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points. Used as a sensitivity check for models that weren't trained on the format. | `scripts/compare_models.py` |
-| **Region grade** | Is a different but reasonable representation of the space (two rooms drawn as one, or one as two) right apart from that? | Rooms are grouped by location: a true and an answer room are linked when one covers ≥ 60% of the other. The two graphs are then merged group by group and compared as pairs. Connections of correctly drawn neighbours keep their credit. Open connections hidden inside a merge are excused; doors hidden inside one count as missed. Rooms in open-plan merges and splits are credited. No graph matching is needed. | `src/floorgraph/regions.py`; `scripts/grade_regions.py` |
+| **Region grade** (primary) | Does the answer describe the same spaces and connections, allowing open-plan spaces to be drawn as one room (or one room as two)? | Rooms are grouped by location: a true and an answer room are linked when one covers ≥ 60% of the other, and a group is kept if it overlaps with IoU ≥ 0.5. Both graphs are merged group by group and compared as room pairs, so correctly drawn neighbours keep their connections. Open connections hidden inside a merge are excused; doors hidden inside one count as missed. Rooms merged across a wall or door get no credit. No graph matching is needed. | `src/floorgraph/regions.py` (`region_*` columns) |
+| **One-to-one** (secondary) | Did it produce exactly the true rooms? | Rooms are matched one-to-one by polygon IoU (Hungarian, IoU ≥ 0.5), and everything else is scored through that matching. It's the only source of shape overlap, door vs. open, side direction and neighbour order. | `src/floorgraph/grader.py` |
+| **Format repaired** | Did it understand the plan, whatever the output format? | Two mechanical fixes before grading: a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points. Applied to models that weren't trained on the format; the strict version (answers as written) is reported too. | `scripts/compare_models.py` |
 | **Shape diagnostics** | Where are rooms drawn, and how do the misses fail? | For every true room: its best overlap with any answer room, the wall distance of found rooms, and what happened to missed rooms (merged, split, too large, too small, misplaced, missing, cut off). | `scripts/shape_stats.py` |
+
+In both grades, cut-off answers score zero.
 
 **Model comparisons** are paired by image:
 - **Tests:** Wilcoxon signed-rank, or exact McNemar for yes/no outcomes, with Holm correction across metrics.
@@ -159,10 +161,14 @@ Only the test split is held out. The validation split chose the fine-tuned model
 
 ## Metrics (`grader.py`)
 
-Rooms are matched to ground truth by polygon IoU (Hungarian matching, IoU ≥ 0.5), so room names don't matter. All other metrics are computed through that matching.
+The `region_*` metrics come from the region grade (above). The others use the one-to-one matching: rooms are matched to ground truth by polygon IoU (Hungarian matching, IoU ≥ 0.5), so room names don't matter, and all other metrics are computed through that matching.
 
 | Metric | What it measures |
 |---|---|
+| `region_precision/recall/f1` | **Primary.** Rooms credited under the region grade: found one-to-one, or part of an open-plan merge or split. |
+| `region_type_acc` | **Primary.** Type right for credited rooms whose ground-truth type isn't `unknown`. |
+| `region_edge_precision/recall/f1` | **Primary.** Connections between regions; doors hidden inside a merge count as missed, open ones are excused. |
+| `edge_f1_set`, `n_merge`, `n_split`, `n_internal_door`, … | Diagnostics: one-to-one connections counted as pairs (the region grade's baseline), and counts of merges, splits and hidden doors. |
 | `room_precision/recall/f1`, `room_miou` | Room detection, and polygon quality of matched rooms. |
 | `type_acc` | Node type, over matched rooms whose ground-truth type isn't `unknown`. |
 | `type_brier`, `type_conf_mean`, `type_conf_coverage` | Calibration of `type_confidence` on those rooms, as (confidence − correct)²; the mean confidence; and the share of predicted rooms that gave a usable confidence. |

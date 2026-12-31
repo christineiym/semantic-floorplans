@@ -192,8 +192,9 @@ def _set_f1(gset, pset):
     return p, r, f
 
 
-def grade_regions(pred: dict, gt: dict, cover: float = COVER, region_iou: float = REGION_IOU) -> dict:
-    """Per-image region metrics (see module docstring); counts are included for pooling."""
+def grade_regions(pred: dict, gt: dict, cover: float = COVER, region_iou: float = REGION_IOU, explain: bool = False):
+    """Per-image region metrics (see module docstring); counts are included for pooling.
+    With explain=True, returns (metrics, details): details says, for every room and connection, what it scored."""
     m = {k: np.nan for k in REGION_METRICS}
     G, P = gt["rooms"], pred["rooms"]
     gedges, pedges = _edge_list(gt), _edge_list(pred)
@@ -286,4 +287,22 @@ def grade_regions(pred: dict, gt: dict, cover: float = COVER, region_iou: float 
     m["n_gt_covered"] = len(mg)          # true rooms inside any accepted region, at any granularity
     m["n_gt_credited"], m["n_pred_credited"] = len(cred_g), len(cred_p)
     m["n_gt_matched"] = len(match)
-    return m
+    if not explain:
+        return m
+    lab_g = lambda x: EXTERIOR if x == EXTERIOR else mg.get(x, f"g:{x}")
+    lab_p = lambda x: EXTERIOR if x == EXTERIOR else mp.get(x, f"p:{x}")
+    gstat, pstat = {}, {}
+    for a, b, k in gedges:
+        la, lb = lab_g(a), lab_g(b)
+        gstat[(a, b)] = (("excused" if k == "open" else "missed inside") if la == lb else
+                         "found" if frozenset((la, lb)) in cp else "missed")
+    for a, b, k in pedges:
+        la, lb = lab_p(a), lab_p(b)
+        pstat[(a, b)] = (("excused" if k == "open" else "extra inside") if la == lb else
+                         "correct" if frozenset((la, lb)) in cg else "wrong")
+    region_of_g = {g: r for r in regions for g in r["gt"]}
+    region_of_p = {p: r for r in regions for p in r["pred"]}
+    details = {"regions": regions, "credited_gt": cred_g, "credited_pred": cred_p, "types_for_gt": typed,
+               "region_of_gt": region_of_g, "region_of_pred": region_of_p, "gt_edges": gstat, "pred_edges": pstat,
+               "match": match}
+    return m, details

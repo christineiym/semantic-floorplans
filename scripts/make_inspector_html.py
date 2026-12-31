@@ -24,7 +24,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "reports", "inspector.html")
 MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired"), ("gpu4b_base", "Untrained 4B, strict")]
 VAL_USED = {"gpu4b_best"}  # models whose checkpoint was chosen by loss on the validation images
-METRIC_COLS = ["parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", "type_acc", "type_brier",
+METRIC_COLS = ["region_f1", "region_precision", "region_recall", "region_type_acc", "region_edge_f1", "region_edge_precision",
+               "region_edge_recall", "edge_f1_set", "n_merge", "n_merge_open", "n_split", "n_internal_door",
+               "parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", "type_acc", "type_brier",
                "type_conf_mean", "edge_precision", "edge_recall", "edge_f1", "edge_kind_acc", "dir_acc", "dir_acc_45",
                "order_acc", "side_count_abs_err", "link_symmetry", "n_gt_rooms", "n_pred_rooms", "n_gt_edges",
                "n_pred_edges", "n_edge_tp", "cut_off"]
@@ -227,7 +229,7 @@ details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:va
 <script>
 const DATA=__DATA__;
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const PCT=new Set(["type_acc","parse_ok","cut_off","edge_kind_acc","dir_acc","dir_acc_45","order_acc","link_symmetry","type_conf_mean"]);
+const PCT=new Set(["region_type_acc","type_acc","parse_ok","cut_off","edge_kind_acc","dir_acc","dir_acc_45","order_acc","link_symmetry","type_conf_mean"]);
 const fmt=(k,v)=>v==null?"–":(typeof v!=="number"?esc(v):PCT.has(k)?Math.round(v*100)+"%":k.startsWith("n_")?v:v.toFixed(2));
 let sortKey="key",sortDir=1,cur=null,view=[];
 const ms=$("#f-model"),cs=$("#f-cmp");DATA.models.forEach(m=>{ms.insertAdjacentHTML("beforeend",`<option value="${m.slug}">${esc(m.name)}</option>`);cs.insertAdjacentHTML("beforeend",`<option value="${m.slug}">${esc(m.name)}</option>`)});
@@ -239,28 +241,28 @@ function held(r,s){return !(r.split==="val"&&VALUSED(s))}
 const HELD_NOTE="validation image: its loss was used to choose this model's checkpoint, so it is not held out for this model";
 function val(r,k){if(k==="key")return r.split==="val"?r.idx:1000+r.idx;if(k in r)return r[k];if(k.startsWith("d_")){const a=M(r),b=MB(r),q=k.slice(2);return a&&b&&a.metrics[q]!=null&&b.metrics[q]!=null?a.metrics[q]-b.metrics[q]:null}const m=M(r);return m?m.metrics[k]:null}
 function flags(r){const m=M(r);if(!m)return{};return{typeerr:m.rooms.some(x=>x.st==="wrong"),extra:m.rooms.some(x=>x.st==="extra"),
- missed:Object.values(m.gt_room_st).includes("missed"),edge0:(m.metrics.edge_f1??0)<0.5}}
+ missed:Object.values(m.gt_room_st).includes("missed"),edge0:(m.metrics.region_edge_f1??0)<0.5}}
 function filtered(){const g=id=>$(id).value, rmin=+g("#f-rmin")||0, rmax=+g("#f-rmax")||1e9, q=g("#f-q").trim();
  return DATA.records.filter(r=>M(r)&&(!g("#f-split")||r.split===g("#f-split"))&&(!g("#f-diff")||r.difficulty===g("#f-diff"))
   &&(!g("#f-style")||r.style===g("#f-style"))&&(!g("#f-subset")||r.subset===g("#f-subset"))
   &&(!g("#f-floors")||(g("#f-floors")==="1"?r.n_floors===1:r.n_floors>1))&&r.n_rooms>=rmin&&r.n_rooms<=rmax
   &&(!g("#f-held")||String(held(r,ms.value)?1:0)===g("#f-held"))&&(!g("#f-cut")||String(M(r).metrics.cut_off?1:0)===g("#f-cut"))&&(!g("#f-flag")||flags(r)[g("#f-flag")])
   &&(!q||r.plan.includes(q)))}
-function cols(){const base=[["key","Image"],["difficulty","Size"],["style","Style"],["n_rooms","Rooms"],["room_f1","Room F1"],["room_miou","IoU"],["type_acc","Types"],["edge_f1","Conn. F1"],["cut_off","Cut"]];
- return cs.value&&cs.value!==ms.value?base.concat([["d_room_f1","Δ room F1"],["d_edge_f1","Δ conn. F1"]]):base}
+function cols(){const base=[["key","Image"],["difficulty","Size"],["style","Style"],["n_rooms","Rooms"],["region_f1","Room F1"],["room_miou","IoU¹"],["region_type_acc","Types"],["region_edge_f1","Conn. F1"],["cut_off","Cut"]];
+ return cs.value&&cs.value!==ms.value?base.concat([["d_region_f1","Δ room F1"],["d_region_edge_f1","Δ conn. F1"]]):base}
 function aggB(){if(!cs.value||cs.value===ms.value)return "";const v=view.filter(r=>MB(r));if(!v.length)return ` · <i>${esc(NAME(cs.value))}: no answers for these images</i>`;
  const mean=k=>{const x=v.map(r=>MB(r).metrics[k]).filter(y=>y!=null);return x.length?x.reduce((a,b)=>a+b,0)/x.length:null};
- return `<br><span style="color:var(--fg2)">${esc(NAME(cs.value))} on ${v.length} of these: room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · valid JSON <b>${fmt("parse_ok",mean("parse_ok"))}</b></span>`}
+ return `<br><span style="color:var(--fg2)">${esc(NAME(cs.value))} on ${v.length} of these: room F1 <b>${fmt("region_f1",mean("region_f1"))}</b> · IoU¹ <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("region_type_acc",mean("region_type_acc"))}</b> · connection F1 <b>${fmt("region_edge_f1",mean("region_edge_f1"))}</b> · valid JSON <b>${fmt("parse_ok",mean("parse_ok"))}</b></span>`}
 function renderList(){const COLS=cols();view=filtered().sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);
   if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortDir});
  let h="<table><thead><tr>"+COLS.map(([k,n])=>`<th data-k="${k}" class="${k===sortKey?"sorted":""}">${n}${k===sortKey?(sortDir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr></thead><tbody>";
  for(const r of view){const m=M(r).metrics;h+=`<tr data-key="${r.key}" class="${cur===r.key?"sel":""}"><td>${r.split} ${r.idx}${held(r,ms.value)?"":` <span class="nhd" title="${HELD_NOTE}">●</span>`}</td><td>${r.difficulty}</td><td>${r.style}</td><td class="num">${r.n_rooms}</td>`+
-  ["room_f1","room_miou","type_acc","edge_f1"].map(k=>`<td class="num">${fmt(k,m[k])}${m[k]!=null?`<span class="bar" style="width:${Math.round(m[k]*36)}px"></span>`:""}</td>`).join("")+
-  `<td>${m.cut_off?'<span class="cut">cut</span>':""}</td>`+(COLS.length>9?["d_room_f1","d_edge_f1"].map(k=>{const v=val(r,k);return `<td class="num ${v>0?"pos":v<0?"neg":""}">${v==null?"–":(v>0?"+":"")+v.toFixed(2)}</td>`}).join(""):"")+`</tr>`}
+  ["region_f1","room_miou","region_type_acc","region_edge_f1"].map(k=>`<td class="num">${fmt(k,m[k])}${m[k]!=null?`<span class="bar" style="width:${Math.round(m[k]*36)}px"></span>`:""}</td>`).join("")+
+  `<td>${m.cut_off?'<span class="cut">cut</span>':""}</td>`+(COLS.length>9?["d_region_f1","d_region_edge_f1"].map(k=>{const v=val(r,k);return `<td class="num ${v>0?"pos":v<0?"neg":""}">${v==null?"–":(v>0?"+":"")+v.toFixed(2)}</td>`}).join(""):"")+`</tr>`}
  $("#list").className=COLS.length>9?"cmpmode":"";$("#list").innerHTML=h+"</tbody></table>"+(view.length?"":'<div class="empty">No image matches these filters.</div>');
  const mean=k=>{const v=view.map(r=>M(r).metrics[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
  const nNH=view.filter(r=>!held(r,ms.value)).length;
- $("#agg").innerHTML=`<b>${view.length}</b> images shown${nNH?` <span class="nh"><span class="nhd">●</span> ${nNH} not held out for ${esc(NAME(ms.value))}</span>`:""} · mean room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · shape IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(means of per-image scores; the report's type and IoU figures pool rooms instead, so they differ slightly)</span>`;
+ $("#agg").innerHTML=`<b>${view.length}</b> images shown${nNH?` <span class="nh"><span class="nhd">●</span> ${nNH} not held out for ${esc(NAME(ms.value))}</span>`:""} · mean room F1 <b>${fmt("region_f1",mean("region_f1"))}</b> · shape IoU¹ <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("region_type_acc",mean("region_type_acc"))}</b> · connection F1 <b>${fmt("region_edge_f1",mean("region_edge_f1"))}</b> (one-to-one: room F1 <b>${fmt("room_f1",mean("room_f1"))}</b>, connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b>) · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(region grade, means of per-image scores; ¹ shape IoU and the overlays, room and connection tables use one-to-one matching)</span>`;
  document.querySelectorAll("#list th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=k===sortKey?-sortDir:(k==="key"||k==="style"||k==="difficulty"?1:-1);sortKey=k;renderList()});
  document.querySelectorAll("#list tbody tr").forEach(tr=>tr.onclick=()=>show(tr.dataset.key));}
 const COL={right:"var(--good)",wrong:"var(--bad)",extra:"var(--extra)",missed:"var(--missed)",unscored:"var(--neutral)",found:"var(--acc)",ok:"var(--acc)"};
@@ -286,8 +288,8 @@ function drawPanels(key){const r=DATA.records.find(x=>x.key===key),m=M(r),b=MB(r
  const P=(s,c)=>`<div class="panel">${s}<div class="cap">${c}</div></div>`;
  $("#panels").className="panels"+(b?" three":"");
  $("#panels").innerHTML=b?P(gtSvgFor(r,null),"Ground truth")+P(ansSvgFor(r,m),esc(NAME(ms.value)))+P(ansSvgFor(r,b),esc(NAME(cs.value)))
-  :P(gtSvgFor(r,m),"Ground truth (found / missed by this model)")+P(ansSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))}
-const MAIN=["parse_ok","room_precision","room_recall","room_f1","room_miou","type_acc","type_brier","type_conf_mean","edge_precision","edge_recall","edge_f1","edge_kind_acc","dir_acc","dir_acc_45","order_acc","side_count_abs_err","link_symmetry","n_pred_rooms","n_pred_edges","n_edge_tp","cut_off"];
+  :P(gtSvgFor(r,m),"Ground truth (found / missed by this model, one-to-one matching)")+P(ansSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))}
+const MAIN=["region_f1","region_precision","region_recall","region_type_acc","region_edge_f1","region_edge_precision","region_edge_recall","n_merge","n_merge_open","n_split","n_internal_door","parse_ok","room_precision","room_recall","room_f1","room_miou","type_acc","type_brier","type_conf_mean","edge_precision","edge_recall","edge_f1","edge_kind_acc","dir_acc","dir_acc_45","order_acc","side_count_abs_err","link_symmetry","n_pred_rooms","n_pred_edges","n_edge_tp","cut_off"];
 const LOWER_BETTER=new Set(["type_brier","side_count_abs_err","cut_off"]);
 function roomCells(m,g){if(!m)return "<td></td><td></td><td></td><td></td>";const pid=m.g2p[g.id],p=m.rooms.find(x=>x.id===pid),st=p?p.st:"missed";
  return `<td>${p?esc(p.type):"–"}</td><td class="num">${p&&p.conf!=null?(+p.conf).toFixed(2):"–"}</td><td class="num">${p&&p.iou!=null?p.iou.toFixed(2):"–"}</td><td><span class="pill ${st}">${st==="unscored"?"not scored":st}</span></td>`}

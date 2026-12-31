@@ -1,9 +1,13 @@
 """
 sightline Grader for the floorplan -> semantic graph task.
 
-Rooms are matched to ground truth by polygon IoU (Hungarian, IoU >= threshold), so
-the model is free to name rooms however it likes. Everything downstream is scored
-through that matching.
+Two gradings are written side by side:
+
+- Region grade (primary; region_* columns, see floorgraph/regions.py): rooms are grouped by location, so an
+  answer that draws two open-plan rooms as one (or one as two) keeps the credit of everything else it got right.
+- One-to-one grade (the columns below): rooms are matched to ground truth by polygon IoU (Hungarian,
+  IoU >= threshold), so the model is free to name rooms however it likes, and everything downstream is scored
+  through that matching. Shape overlap, door/open, direction and order come only from this grade.
 
 Per image:
   parse_ok                     response contained a usable {"rooms": [...]} object
@@ -328,6 +332,8 @@ class FloorGraphGrader(Grader):
                                  "difficulty": g["difficulty"], "render_style": g["render_style"],
                                  "n_gt_rooms": len(gt["rooms"]), "response_chars": len(raw), "raw_response": raw})
             m = grade_pair(pred, gt, self.iou_threshold)
+            from floorgraph.regions import grade_regions  # here, not at the top: regions imports this module
+            m.update(grade_regions(pred, gt))
             if rooms_csv:
                 room_rows += [{"img_index": int(g["img_index"]), "sample_id": g["sample_id"], **rec}
                               for rec in room_records(pred, gt, self.iou_threshold)]
@@ -355,8 +361,10 @@ def summarize(res: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for d, s, g in groups:
         row = {"difficulty": d, "render_style": s, "n": len(g)}
-        for k in METRICS:
-            row[k] = g[k].mean(skipna=True)
+        from floorgraph.regions import REGION_METRICS
+        for k in REGION_METRICS + METRICS:
+            if k in g:
+                row[k] = g[k].mean(skipna=True)
         if "cut_off" in g:
             row["cut_off"] = g["cut_off"].mean()
         rows.append(row)

@@ -27,6 +27,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from floorgraph.grader import is_cut_off  # noqa: E402
 
+# primary: region grade (rooms grouped by location; see src/floorgraph/regions.py)
+METRICS_REGION = [("parse_ok", "Valid JSON answer"), ("region_precision", "Room precision"), ("region_recall", "Room recall"),
+                  ("region_f1", "Rooms found (F1)"), ("region_type_acc", "Room type correct"),
+                  ("region_edge_precision", "Connection precision"), ("region_edge_recall", "Connection recall"),
+                  ("region_edge_f1", "Connections (F1)")]
+# secondary: one-to-one matching (also the only source of shape overlap, door/open, direction and order)
 METRICS = [("parse_ok", "Valid JSON answer"), ("room_precision", "Room precision"), ("room_recall", "Room recall"),
            ("room_f1", "Rooms found (F1)"), ("room_miou", "Room shape overlap (IoU)"), ("type_acc", "Room type correct"),
            ("edge_f1", "Connections (F1)"), ("edge_kind_acc", "Door vs. open correct"), ("dir_acc", "Side direction correct"),
@@ -112,12 +118,20 @@ def cluster_bootstrap(diff, clusters, rng):
 
 
 def compare(split, a, b, rng):
+    """Paired comparison under both gradings: rows (region grade) and rows_one (one-to-one)."""
+    out = _compare(split, a, b, rng, METRICS_REGION)
+    one = _compare(split, a, b, rng, METRICS)
+    out["rows_one"] = one["rows"]
+    return out
+
+
+def _compare(split, a, b, rng, metrics):
     ga = pd.read_csv(os.path.join(ROOT, "runs", split, f"graded_{a}.csv")).set_index("img_index")
     gb = pd.read_csv(os.path.join(ROOT, "runs", split, f"graded_{b}.csv")).set_index("img_index")
     common = ga.index.intersection(gb.index)
     ga, gb = ga.loc[common], gb.loc[common]
     rows = []
-    for m, name in METRICS:
+    for m, name in metrics:
         x, y = gb[m], ga[m]  # x = second model (baseline), y = first model (trained)
         ok = x.notna() & y.notna()
         xs, ys = x[ok].to_numpy(float), y[ok].to_numpy(float)
@@ -153,14 +167,16 @@ def compare(split, a, b, rng):
     for lab, g in (("a", ga), ("b", gb)):
         tp = (g.room_recall * g.n_gt_rooms).sum()
         pooled[lab] = {"gt_rooms": int(g.n_gt_rooms.sum()), "pred_rooms": int(g.n_pred_rooms.sum()), "matched": int(round(tp)),
-                       "gt_edges": int(g.n_gt_edges.sum()), "pred_edges": int(g.n_pred_edges.sum()), "edge_tp": int(g.n_edge_tp.sum())}
+                       "gt_edges": int(g.n_gt_edges.sum()), "pred_edges": int(g.n_pred_edges.sum()), "edge_tp": int(g.n_edge_tp.sum()),
+                       "credited": int(g.n_gt_credited.sum()), "region_gt_edges": int(g.n_region_gt_edges.sum()),
+                       "region_pred_edges": int(g.n_region_pred_edges.sum()), "region_edge_tp": int(g.n_region_edge_tp.sum())}
     # by style and difficulty
     strata = []
     for (dif, sty), _ in ga.groupby(["difficulty", "render_style"]):
         sel = (ga.difficulty == dif) & (ga.render_style == sty)
         strata.append({"difficulty": dif, "style": sty, "n": int(sel.sum()),
                        **{f"{m}_{k}": (float(g.loc[sel, m].mean()) if g.loc[sel, m].notna().any() else None)
-                          for m in ("room_f1", "type_acc", "edge_f1", "parse_ok") for k, g in (("a", ga), ("b", gb))}})
+                          for m in ("region_f1", "region_edge_f1", "room_f1", "type_acc", "edge_f1", "parse_ok") for k, g in (("a", ga), ("b", gb))}})
     return {"n_images": int(len(common)), "n_plans": int(ga.sample_id.nunique()), "rows": rows, "pooled": pooled, "strata": strata}
 
 
@@ -202,7 +218,8 @@ def main():
     print("format of", a.a, res["format_a"])
     for mode in ("strict", "lenient"):
         print(f"\n== {mode}: {a.a} vs {a.b} ({res[mode]['n_images']} images, {res[mode]['n_plans']} plans)")
-        for r in res[mode]["rows"]:
+        for r in res[mode]["rows"] + [{"name": "-- one-to-one --", "n": 0, "mean_b_paired": None, "mean_a_paired": None, "diff": None,
+                                       "wins": 0, "ties": 0, "losses": 0}] + res[mode]["rows_one"]:
             ci = r.get("ci")
             print(f"{r['name']:28s} n={r['n']:2d}  base {r['mean_b_paired'] if r['mean_b_paired'] is not None else float('nan'):.3f}  "
                   f"trained {r['mean_a_paired'] if r['mean_a_paired'] is not None else float('nan'):.3f}  "

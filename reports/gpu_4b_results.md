@@ -4,36 +4,95 @@
 
 **Baseline:** the untrained model was graded on the validation set on 2026-12-30 and on the held-out test set on 2026-12-31; see "Before vs. after training" below. The statistics come from `python scripts/compare_models.py --split test` (and `--split val`), which write `reports/compare_gpu4b_best_vs_gpu4b_base_<split>.json`. The per-image, side-by-side view is in [inspector.html](inspector.html).
 
+**Grading:** all headline numbers use the **region grade** (see "How answers are graded"). The stricter one-to-one grade is shown in a secondary table under each one.
+
 ## Summary
 
-- **The model learned the task.** On 150 unseen test plans it finds 85% of rooms (F1 0.85) with 90% mean shape overlap. It types 79% of them correctly and recovers about two-thirds of the connections (F1 0.66).
-- **It scores almost the same on validation as on test** (room F1 0.87 vs. 0.85), so it isn't memorising the plans it trained on.
-- **The connections it does find are almost always described correctly.**
-  - Door vs. open: 98% right.
-  - Side direction: 98%.
-  - Clockwise neighbour order: 99%.
-  - The JSON is valid in 98% of answers.
+- **The model learned the task.** On 150 unseen test plans, under the region grade, it finds 89% of rooms (F1 0.90), types 77% of them correctly and recovers 79% of the connections (F1 0.80). Its rooms overlap their true outlines closely (mean IoU 0.90).
+- **Under the stricter one-to-one grade** the same answers score room F1 0.85 and connection F1 0.66. The difference is mostly open-plan spaces (kitchen + dining, entry + kitchen) drawn as one room, which the one-to-one grade punishes twice: once for the room, and again for every connection touching it.
+- **It scores almost the same on validation as on test** (room F1 0.91 vs. 0.90; connection F1 0.81 vs. 0.80), so it isn't memorising the plans it trained on.
+- **The connections it does find are almost always described correctly** (one-to-one): door vs. open 98% right, side direction 98%, clockwise neighbour order 99%. The JSON is valid in 98% of answers.
 - **Three weak spots:**
   1. **Room types on clean renders.** It gets 62% right there, against 91% on original drawings. When it's wrong it usually still reports high confidence.
-  2. **Large plans (14+ rooms).** Room F1 is about 0.78 and connection F1 about 0.55.
+  2. **Large plans (14+ rooms).** Room F1 is about 0.81 and connection F1 about 0.68.
   3. **Looping.** 3 of 150 test answers (2%) repeated the same coordinates until they hit the 6,500-token limit, and score zero.
-- **Training is what made this possible.** On the same 150 held-out test images, the untrained model matches only 79 of 1,824 rooms (4.3%; room F1 0.07) and 14 connections (F1 0.008), even after its formatting mistakes are repaired. The trained model finds more rooms on 146 of 150 images and fewer on none (paired Wilcoxon, p < 0.001).
+- **Training is what made this possible.** On the same 150 held-out test images, the untrained model gets credit for only 112 of 1,824 rooms (6.1%; room F1 0.10) and connection F1 0.05, even after its formatting mistakes are repaired. The trained model finds more rooms on 145 of 150 images and fewer on 1, and more connections on 146 and fewer on none (paired Wilcoxon, p < 0.001).
 
-**Held-out scores only (test set, 150 images).** Neither model was trained on these images or tuned with them, so these are the numbers to quote. The untrained answers are **format repaired**: two mechanical fixes before grading (a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points). This measures understanding of the plan rather than following the output format; the trained model's answers need no repair.
+**Held-out scores (test set, 150 images, region grade).** Neither model was trained on these images or tuned with them, so these are the numbers to quote. The untrained answers are **format repaired**: two mechanical fixes before grading (a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points). This measures understanding of the plan rather than following the output format; the trained model's answers need no repair.
 
 | Metric | Untrained (format repaired) | Trained |
 |---|---|---|
+| Rooms found: precision / recall / F1 | 0.11 / 0.09 / 0.10 | 0.91 / 0.89 / 0.90 |
+| Room type correct | 30%† | 77% |
+| Connections: precision / recall / F1 | 0.05 / 0.05 / 0.05 | 0.82 / 0.79 / 0.80 |
 | Valid JSON answer | 93% | 98% |
-| Cut off (scored 0) | 8 (5%) | 3 (2%) |
+| Cut off (scored 0) | 5% | 2% |
+
+**Secondary: the one-to-one grade** on the same answers:
+
+| Metric (one-to-one) | Untrained (format repaired) | Trained |
+|---|---|---|
 | Rooms found (F1) | 0.07 | 0.85 |
 | Room shape overlap (mean IoU of matched rooms) | 0.61† | 0.90 |
-| Room type correct | 29%† | 79% |
+| Room type correct | 29%† | 78% |
 | Connections (F1) | 0.008 | 0.66 |
 | Door vs. open / side direction / neighbour order correct | 60% / 75% / –† | 98% / 98% / 99% |
 
-† The untrained model's overlap, type and connection-detail scores come only from the few rooms (79) and connections (14) it matched, so they aren't comparable to the trained model's.
+† The untrained model's type, overlap and connection-detail scores come only from the few rooms and connections it got credit for, so they aren't comparable to the trained model's.
 
-Graded strictly instead (answers exactly as written), the untrained model has 65% valid answers, room F1 0.04 (43 rooms) and connection F1 0.003 (6 connections); see "Strict grading" under "Before vs. after training".
+Graded strictly instead (answers exactly as written), the untrained model has 65% valid answers, region-grade room F1 0.06 and connection F1 0.03; see "Strict grading" under "Before vs. after training".
+
+## How answers are graded
+
+**The region grade (primary).** It asks whether the answer describes the same spaces and the same connections as the ground truth, while accepting one reasonable difference of representation: two spaces with no wall between them may be drawn as one room, or one room as two pieces. Rooms are put in correspondence by *where they are drawn*, so no graph matching is needed. Code: `src/floorgraph/regions.py`; the grader writes it into every `graded_*.csv` (`region_*` columns), next to the one-to-one metrics.
+
+**What counts and what doesn't:**
+
+| What the answer does | Rooms | Connections |
+|---|---|---|
+| Draws a room where the true room is (overlap IoU ≥ 0.5) | credited | its connections count |
+| Draws two rooms that are **open** to each other as one room (kitchen + dining) | both credited | the open connection between them is excused; their connections to other rooms count as the drawn room's |
+| Draws one room as two pieces joined by an open connection | credited | the open link between the pieces is excused |
+| Absorbs a room into its neighbour across a **door or wall** | the absorbed room is not credited | the hidden door counts as missed; the absorbed room's other connections count as the drawn room's |
+| Puts a door between two pieces of one true room | – | the door counts as an extra (wrong) connection |
+| Draws the whole flat as one room | no credit, unless an open-plan part alone matches the drawn room | every hidden door counts as missed |
+| Leaves a room out, or draws it in the wrong place | not credited | its connections are missed |
+| Names a room's type | right if it matches the true room's type; a room drawn over two true rooms carries one type, so at most one can be right. "Unknown" true rooms aren't scored. | |
+
+**Exact rules:**
+- **Grouping.** A true room and an answer room are linked when either covers ≥ 60% of the other, or when the one-to-one matching paired them. Each linked group is a region: one-to-one, merge, split or complex. A region is kept only if its true rooms and its answer rooms overlap with IoU ≥ 0.5.
+- **Connections.** Both graphs are contracted region by region and compared as sets of region pairs; door vs. open is ignored here, as in the one-to-one connection F1. A connection inside a region is excused if it's open, and counts (as missed or extra) if it's a door.
+- **Rooms.** A region is *open-plan* if its true rooms are joined to each other only by open connections, and the answer joins its pieces only by open connections.
+  - Credited: rooms in one-to-one and open-plan regions, plus one-to-one matches.
+  - In a merge that isn't open-plan as a whole, an open-plan group of its true rooms is still credited if the drawn room alone overlaps that group with IoU ≥ 0.5.
+
+**Worked example: an open-plan merge that counts (test image 95).** A medium clean plan with 9 rooms. The entry and the kitchen are open to each other, and the trained model drew them as one room.
+- **One-to-one:** only one of the two can be paired with that room. The other counts as missed, and so does every connection touching it: room F1 0.94, connection F1 0.63.
+- **Region grade:** the open space is one region, every true connection counts and the answer adds no wrong ones: room F1 1.00, connection F1 1.00.
+
+| True connection | Kind | Region grade | One-to-one |
+|---|---|---|---|
+| living ↔ outdoor | door | ✓ counts | ✓ |
+| bedroom ↔ living | open | ✓ counts | ✓ |
+| bedroom ↔ storage | door | ✓ counts | ✓ |
+| kitchen ↔ living | open | ✓ counts | ✓ |
+| entry (1) ↔ living | open | ✓ counts | ✗ |
+| bathroom ↔ entry (1) | door | ✓ counts | ✗ |
+| bathroom ↔ unknown | door | ✓ counts | ✓ |
+| entry (1) ↔ kitchen | open | excused (open, inside one drawn room) | ✗ |
+| entry (1) ↔ entry (2) | door | ✓ counts | ✗ |
+| entry (2) ↔ outside | door | ✓ counts | ✓ |
+
+**Counter-example: a merge that partly counts (test image 7).** The answer drew the open-plan living room, kitchen and hall as one room, which counts. But it also took in the bedroom behind a door, which doesn't: the bedroom isn't credited and its door counts as missed. Everything else keeps its credit:
+
+| | Region grade | One-to-one |
+|---|---|---|
+| Room F1 | 0.92 | 0.55 |
+| Connection F1 | 0.89 | 0.17 |
+
+The HTML summary shows both examples as pictures, colour-coded by what counts.
+
+**The one-to-one grade (secondary).** Each true room is paired with at most one answer room (Hungarian matching, IoU ≥ 0.5), and everything else is scored through that matching. It's stricter about merged rooms. It's also the only source of shape overlap, door vs. open, side direction and neighbour order, which need a single answer room per true room.
 
 ## Training run
 
@@ -53,7 +112,7 @@ Graded strictly instead (answers exactly as written), the untrained model has 65
 
 ## Results
 
-Rooms are matched to ground truth by polygon IoU ≥ 0.5 (Hungarian matching); every other metric is computed through that matching. Cut-off answers are graded as empty.
+Region grade unless marked otherwise. Cut-off answers are graded as empty.
 
 \* **Held out vs. not.**
 - **Validation (60 images):** never trained on, but their loss chose which checkpoint to keep. The final step won, so the choice changed nothing in practice. Strictly, they aren't held out for the trained model. The inspector and the HTML mark them "not held out".
@@ -64,37 +123,47 @@ Test is the held-out column; validation is shown for reference only.
 
 | Metric | Validation (60, not held out*) | Test (150, held out) |
 |---|---|---|
+| **Region grade** | | |
+| Rooms found: precision / recall / F1 | 0.94 / 0.89 / 0.91 | 0.91 / 0.89 / 0.90 |
+| Room type correct | 71% | 77% |
+| Connections: precision / recall / F1 | 0.83 / 0.79 / 0.81 | 0.82 / 0.79 / 0.80 |
 | Valid JSON answer | 100% | 98% |
 | Cut off (scored 0) | 0 | 3 (2%) |
-| Rooms found: precision / recall / F1 | 0.92 / 0.84 / 0.87 | 0.88 / 0.83 / 0.85 |
+
+**Secondary: one-to-one grade.**
+
+| Metric (one-to-one) | Validation (60, not held out*) | Test (150, held out) |
+|---|---|---|
+| Rooms found: precision / recall / F1 | 0.91 / 0.84 / 0.87 | 0.88 / 0.82 / 0.85 |
 | Room shape overlap (mean IoU of matched rooms) | 0.90 | 0.90 |
-| Room type correct | 72% | 79% |
+| Room type correct | 72% | 78% |
 | Type confidence calibration (Brier; 0 = perfect) | 0.22 | 0.17 |
 | Connections: precision / recall / F1 | 0.71 / 0.65 / 0.67 | 0.68 / 0.64 / 0.66 |
 | Door vs. open correct | 97% | 98% |
 | Side direction correct (exact) | 96% | 98% |
 | Neighbour order correct | 99% | 99% |
-| Sides per room, mean abs. error | 0.81 | 0.76 |
+| Sides per room, mean abs. error | 0.81 | 0.75 |
 | Links listed from both rooms | 99% | 99% |
 
 ### By plan size and style (test)
 
-| Difficulty | Style | Room F1 | Shape IoU | Type correct | Connection F1 | Cut off |
-|---|---|---|---|---|---|---|
-| small | original | 0.85 | 0.89 | 95% | 0.68 | 0 |
-| small | clean | 0.87 | 0.92 | 66% | 0.69 | 0 |
-| medium | original | 0.90 | 0.89 | 92% | 0.76 | 0 |
-| medium | clean | 0.89 | 0.94 | 71% | 0.71 | 0 |
-| large | original | 0.78 | 0.84 | 86% | 0.55 | 1 |
-| large | clean | 0.77 | 0.93 | 57% | 0.55 | 2 |
+| Difficulty | Style | Room F1 | Type correct | Connection F1 | One-to-one room F1 | One-to-one connection F1 | Shape IoU | Cut off |
+|---|---|---|---|---|---|---|---|---|
+| small | original | 0.94 | 92% | 0.86 | 0.85 | 0.68 | 0.89 | 0 |
+| small | clean | 0.95 | 63% | 0.88 | 0.87 | 0.69 | 0.91 | 0 |
+| medium | original | 0.92 | 91% | 0.86 | 0.90 | 0.76 | 0.89 | 0 |
+| medium | clean | 0.95 | 69% | 0.88 | 0.89 | 0.71 | 0.94 | 0 |
+| large | original | 0.81 | 86% | 0.66 | 0.78 | 0.55 | 0.84 | 1 |
+| large | clean | 0.82 | 56% | 0.70 | 0.77 | 0.55 | 0.93 | 2 |
 
 - **Finding rooms barely depends on style**, but it drops for large plans.
+- **The region grade adds most for small plans** (connection F1 +0.16 to +0.18 over one-to-one, counted as room pairs) and least for medium original plans (+0.10); large plans gain +0.11 to +0.14.
 - **Shapes are tighter on clean renders** (IoU 0.92–0.94 vs. 0.84–0.89). The clean image is drawn from the same SVG as the ground truth, while original scans can sit a few pixels off their annotation.
 - **Room types depend heavily on style.** See the next section.
 
 ### Room types and confidence
 
-On the test set the model types 91% of rooms correctly on original drawings and 62% on clean renders. The gap holds for every type except outdoor spaces:
+This part uses the rooms matched one-to-one, so each type is compared with exactly one true room. On the test set the model types 91% of rooms correctly on original drawings and 62% on clean renders. The gap holds for every type except outdoor spaces:
 
 | Type | Original | Clean |
 |---|---|---|
@@ -122,14 +191,14 @@ The most common mistakes on clean renders:
 
 ### Connections
 
-Connection F1 is the weakest headline number: about a third of the connections are missed or wrong. The examples point to two causes:
+Connection F1 is the weakest headline number: about a fifth of the connections are missed or wrong under the region grade, a third under one-to-one. The examples point to two causes:
 
-1. **A missed room takes all its connections with it.** Connections can only match between matched rooms. Merging a hallway into a neighbouring room (HTML example 5) or skipping a floor (example 4) loses every connection through that room. That's why connection F1 tracks room recall so closely, especially on large plans.
+1. **A missed room takes all its connections with it.** Under one-to-one matching, connections can only match between matched rooms, so merging a hallway into a neighbouring room (HTML example 5) loses every connection through that room. The region grade gives that credit back when the merge is open-plan; skipping a floor (example 4) still loses everything on it.
 2. **Some doorways are simply not read.** For connections between correctly matched rooms, the kind, direction and order are right 96–99% of the time, so the attributes aren't the problem; detecting the doorway in the first place is.
 
 ### Where rooms are drawn (test, held out)
 
-Room shape overlap in more detail, over all 1,824 true rooms of the test set. Generated by `python scripts/shape_stats.py --split test --model gpu4b_best`; charts in section 4 of the HTML summary.
+Room shape overlap in more detail, over all 1,824 true rooms of the test set. Generated by `python scripts/shape_stats.py --split test --model gpu4b_best`; charts in section 5 of the HTML summary. This part looks at rooms one by one, so it uses the one-to-one matching; its "merged" category is what the region grade partly forgives.
 
 - **Found rooms fit closely.** Median IoU 0.95. The median distance between drawn and true walls is 0.18% of the image's long side (about 2 px on a 1,024 px image), and 88% of found rooms are within 1%.
 - **The rooms that aren't found are mostly not near-misses.** Only 7% of true rooms have a best overlap of 0.3–0.5, just under the match threshold, so a looser threshold would add few matches.
@@ -175,52 +244,6 @@ Merging by size depends on the style: in original drawings the smallest rooms ar
 
 **The untrained model** (format repaired) has essentially nothing drawn on 53% of true rooms (best IoU below 0.1). Its 79 found rooms are 2.5% of the image away from the true walls, about 14× the trained model's distance.
 
-### Credit for alternative representations (region grade)
-
-The official grade pairs rooms one-to-one. So when two true rooms are drawn as one, one of them goes unmatched, and every connection touching it is lost, including those of correctly drawn rooms branching off it. The **region grade** groups rooms by location instead and compares the graphs at that level. It adds to the official grade; the official numbers above are unchanged. Code: `src/floorgraph/regions.py`; run with `python scripts/grade_regions.py`, which writes `runs/<split>/regions_<model>.csv` and `reports/regions_<split>.json`.
-
-**How it works:**
-- **Grouping by location.** A true room and an answer room are linked when one covers ≥ 60% of the other, or when the official matching paired them. Each linked group is a region: one-to-one, merge (several true rooms, one answer room), split (one true room, several answer rooms) or complex. A region is kept if its true and answer rooms overlap with IoU ≥ 0.5. Location decides which rooms correspond, so no graph matching is needed; the cost is polynomial.
-- **Connections.** Both graphs are merged region by region and compared as sets of region pairs, ignoring door vs. open as the official connection F1 does. A connection *inside* a region is judged by its kind:
-  - an open connection between two true rooms drawn as one is excused, since there's no wall to draw;
-  - a door hidden inside a merge counts as missed;
-  - a door the answer adds inside one true room counts as extra.
-
-  So an answer that draws the whole flat as one room doesn't score well (tested in `tests/test_regions.py`).
-- **Rooms.** A true room is credited when it's matched one-to-one or officially, or when it lies in an **open-plan** region. A region is open-plan when its merged true rooms are joined only by open connections, or when the answer joins its split pieces only by open connections. In a merge that also takes in a room behind a door, the open-plan part still counts if the answer room alone covers it with IoU ≥ 0.5.
-- **Baseline.** The same pair-set comparison on the official one-to-one matching. The gap between the two is the credit from merges and splits alone.
-
-**Results, test set (held out):**
-
-| Metric | Trained: official | Trained: region grade | Untrained (format repaired): official | Untrained: region grade |
-|---|---|---|---|---|
-| Rooms (F1) | 0.85 | 0.90 | 0.07 | 0.10 |
-| Room type correct | 78% | 77% | 29% | 30% |
-| Connections (F1) | 0.66 | 0.80 | 0.008 | 0.05 |
-| Connections (F1), one-to-one rooms as pairs (baseline) | 0.66 | | 0.009 | |
-
-- **Trained model, connections:** F1 rises from 0.66 to 0.80 (+0.14, 95% CI [+0.11, +0.18]). It's better on 87 of 150 images, the same on 63, worse on 0 (Wilcoxon, p < 0.001).
-- **Trained model, rooms:** F1 rises from 0.85 to 0.90.
-- **Trained model's regions:**
-  - 1,322 one-to-one;
-  - 87 merges (56 open-plan), covering 192 true rooms;
-  - 39 splits (23 open);
-  - 11 complex.
-
-  Inside merges, 86 open connections were excused and 28 hidden doors counted as missed.
-- **Gain by plan type:** small plans gain most (small clean +0.18); medium original plans gain least (+0.10).
-- **Room types drop slightly** (78% → 77%). A merged room carries one type, so the other rooms in it are usually typed wrong.
-- **The untrained model gains little** (0.009 → 0.05 connection F1):
-  - its merged regions hide 193 true doors;
-  - only 7 of its 85 merged or tangled regions are open-plan.
-
-  So 112 of 1,824 true rooms are credited, against 79 matched officially. The grade rewards drawing open-plan spaces as one room, not coarse answers.
-- **Validation (not held out):** the same picture. Trained connection F1 goes 0.68 → 0.81, rooms 0.87 → 0.91.
-
-**Worked example (test image 7).** The answer drew the open-plan living room, kitchen and hall (three true rooms joined by open connections) as one room, but also took in the bedroom behind a door.
-- **Officially:** the big room matches only one true room, so connection F1 is 0.17.
-- **Region grade:** the outdoor area, the bathroom and the sauna behind it keep their connections, and the bedroom's hidden door counts as one miss. Connection F1 is 0.89, and 6 of 7 rooms are credited (all but the bedroom).
-
 ### Cut-off answers
 
 Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (large, clean, 28 rooms) and 130 (large, clean, 34 rooms).
@@ -231,42 +254,64 @@ Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (l
 
 ## Before vs. after training
 
-The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit. The main comparison is on the **150 held-out test images** (75 plans × 2 styles), which neither model saw or was tuned on. The comparison on the 60 validation images, which aren't held out for the trained model, is kept at the end for reference; it tells the same story.
+The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit. The main comparison is on the **150 held-out test images** (75 plans × 2 styles), which neither model saw or was tuned on. The validation comparison is at the end for reference; it tells the same story.
 
-**The main tables grade the untrained answers after a format repair**, because the question is whether the model understands the plan, not whether it follows the output format. Two mechanical fixes are applied before grading: a bare list of rooms is wrapped as `{"rooms": [...]}`, and polygons written as flat number lists are paired up into `[x, y]` points. Nothing else changes. The trained model's answers need no repair (its 3 cut-off answers still score zero). The strict grade, with every answer graded exactly as written, follows in its own table.
+**Grading.** The main tables use the region grade, with the untrained answers **format repaired**: two mechanical fixes before grading (a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into `[x, y]` points). The question is whether the model understands the plan, not whether it follows the output format. The trained model's answers need no repair (its 3 cut-off answers still score zero). Each region-grade table is followed by its one-to-one counterpart, and the strict grade (answers exactly as written) comes last.
 
 **Training is what made the model able to do the task.** Even with its format repaired, the untrained model writes plausible rooms with sensible types but can't place them:
-- It matches 79 of 1,824 true rooms (4.3%), against 1,430 (78%) after training.
-- 14 of its 2,541 connections match (the trained model: 1,105 of 1,614).
+- It gets credit for 112 of 1,824 true rooms (6.1%), against 1,527 (84%) after training.
+- 48 of its 1,638 connections count as right (the trained model: 1,265 of 1,547).
 - For half of the true rooms, its closest room overlaps them by 9% or less.
 
-### Paired comparison on test (format repaired)
+### Paired comparison on test (region grade, format repaired)
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
-| Valid JSON answer | 93% | 98% | +5 pts [+1, +9] | 9 / 139 / 2 | 0.13 (exact McNemar) |
-| Room precision | 0.09 | 0.88 | +0.79 [+0.74, +0.83] | 146 / 4 / 0 | < 0.001 |
-| Room recall | 0.06 | 0.82 | +0.76 [+0.72, +0.81] | 145 / 5 / 0 | < 0.001 |
-| Rooms found (F1) | 0.07 | 0.85 | +0.78 [+0.73, +0.81] | 146 / 4 / 0 | < 0.001 |
-| Room shape overlap (IoU), n = 48 | 0.61 | 0.91 | +0.30 [+0.27, +0.33] | 48 / 0 / 0 | < 0.001 |
-| Room type correct, n = 41 | 29% | 69% | +41 pts [+27, +54] | 31 / 3 / 7 | < 0.001 |
-| Connections (F1) | 0.008 | 0.66 | +0.65 [+0.59, +0.70] | 145 / 5 / 0 | < 0.001 |
-| Door vs. open correct, n = 10 | 60% | 99% | +39 pts [+15, +64] | 6 / 4 / 0 | 0.094 |
-| Side direction correct, n = 10 | 75% | 99% | +24 pts [+2, +51] | 4 / 6 / 0 | 0.13 |
+| Valid JSON answer | 93% | 98% | +5 pts [+1, +9] | 9 / 139 / 2 | 0.065 (exact McNemar) |
+| Room precision | 0.11 | 0.91 | +0.80 [+0.75, +0.84] | 145 / 4 / 1 | < 0.001 |
+| Room recall | 0.09 | 0.89 | +0.80 [+0.75, +0.84] | 143 / 7 / 0 | < 0.001 |
+| Rooms found (F1) | 0.10 | 0.90 | +0.80 [+0.75, +0.84] | 145 / 4 / 1 | < 0.001 |
+| Room type correct, n = 49 | 30% | 67% | +37 pts [+26, +47] | 37 / 4 / 8 | < 0.001 |
+| Connection precision | 0.05 | 0.82 | +0.77 [+0.72, +0.82] | 144 / 4 / 2 | < 0.001 |
+| Connection recall | 0.05 | 0.79 | +0.74 [+0.70, +0.79] | 145 / 5 / 0 | < 0.001 |
+| Connections (F1) | 0.05 | 0.80 | +0.76 [+0.71, +0.80] | 146 / 4 / 0 | < 0.001 |
 
-- **Valid JSON is no longer significantly different** once the format is repaired (93% vs. 98%). The rest of the gap is unchanged: it's about content.
-- **The 4 room-F1 ties:** 3 are the trained model's cut-off answers, where both models score zero. The fourth is test image 26, a small plan where both score 0.67.
-- **Door vs. open and direction** can only be compared on the 10 images where the untrained model matched any connection; too few for a firm conclusion. Neighbour order can't be compared at all.
-- **Effect sizes** (matched-pairs rank-biserial correlation) are 1.00 for every room and connection metric, 0.81 for room type and 0.64 for valid JSON.
+- **Valid JSON is not significantly different** once the format is repaired (93% vs. 98%). The rest of the gap is about content.
+- **One image goes the other way on rooms:** the untrained model gets more room credit than the trained model there. On connections the trained model is never worse.
+- **Room type** is compared on the 49 images where both models got credit for a room with a known type; treat it as indicative.
 
 **How it was computed:**
 - **Pairing:** each image gives one difference, trained minus untrained.
 - **Tests:** a two-sided Wilcoxon signed-rank test on per-image scores, and an exact McNemar test for valid JSON (a yes/no outcome).
 - **Multiple comparisons:** Holm correction across the tested metrics in each table.
 - **Confidence intervals:** a bootstrap of the mean difference, 10,000 resamples. It resamples *plans*, not images, because each plan appears in both styles.
-- **Small-n metrics:** shape overlap and room type exist only where a room was matched, so they're compared on the images where both models matched at least one room (48 and 41). Treat them as indicative.
 
-### By plan size and style, test (format repaired; untrained → trained)
+**By plan size and style, test (region grade, format repaired; untrained → trained):**
+
+| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
+|---|---|---|---|---|
+| small | clean | 96% → 100% | 0.18 → 0.95 | 0.11 → 0.88 |
+| small | original | 100% → 100% | 0.18 → 0.94 | 0.08 → 0.86 |
+| medium | clean | 92% → 100% | 0.06 → 0.95 | 0.02 → 0.88 |
+| medium | original | 92% → 100% | 0.05 → 0.92 | 0.03 → 0.86 |
+| large | clean | 92% → 92% | 0.07 → 0.82 | 0.02 → 0.70 |
+| large | original | 88% → 96% | 0.03 → 0.81 | 0.02 → 0.66 |
+
+### Secondary: one-to-one grade on test (format repaired)
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 93% | 98% | +5 pts [+1, +9] | 9 / 139 / 2 | 0.131 (exact McNemar) |
+| Room precision | 0.09 | 0.88 | +0.79 [+0.74, +0.83] | 146 / 4 / 0 | < 0.001 |
+| Room recall | 0.06 | 0.82 | +0.76 [+0.72, +0.81] | 145 / 5 / 0 | < 0.001 |
+| Rooms found (F1) | 0.07 | 0.85 | +0.78 [+0.73, +0.81] | 146 / 4 / 0 | < 0.001 |
+| Room shape overlap (IoU), n = 48 | 0.61 | 0.91 | +0.30 [+0.27, +0.33] | 48 / 0 / 0 | < 0.001 |
+| Room type correct, n = 41 | 29% | 69% | +41 pts [+27, +54] | 31 / 3 / 7 | < 0.001 |
+| Connections (F1) | 0.008 | 0.66 | +0.65 [+0.59, +0.70] | 145 / 5 / 0 | < 0.001 |
+| Door vs. open correct, n = 10 | 60% | 99% | +39 pts [+18, +63] | 6 / 4 / 0 | 0.094 |
+| Side direction correct, n = 10 | 75% | 99% | +24 pts [+2, +50] | 4 / 6 / 0 | 0.131 |
+
+Door vs. open and direction can only be compared on the 10 images where the untrained model matched any connection, and neighbour order not at all.
 
 | Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
 |---|---|---|---|---|
@@ -279,7 +324,7 @@ The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,5
 
 ### Strict grading on test (answers graded exactly as written)
 
-Without the repair, 67 of 150 untrained answers (45%) fail on format or never finish:
+Without the repair, 67 of 150 untrained answers fail on format or never finish:
 
 | Untrained answer format | Images |
 |---|---|
@@ -288,57 +333,89 @@ Without the repair, 67 of 150 untrained answers (45%) fail on format or never fi
 | Polygons as flat number lists instead of `[x, y]` pairs | 21 |
 | Cut off at 6,500 tokens | 8 |
 
-Graded strictly, the untrained model matches 43 of 1,824 rooms (2.4%) and 6 of its 1,445 connections:
+Region grade, strict:
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
 | Valid JSON answer | 65% | 98% | +33 pts [+25, +41] | 52 / 96 / 2 | < 0.001 (exact McNemar) |
-| Room precision | 0.06 | 0.88 | +0.82 [+0.77, +0.85] | 145 / 4 / 1 | < 0.001 |
-| Room recall | 0.03 | 0.82 | +0.79 [+0.75, +0.83] | 147 / 3 / 0 | < 0.001 |
-| Rooms found (F1) | 0.04 | 0.85 | +0.81 [+0.77, +0.84] | 147 / 3 / 0 | < 0.001 |
-| Room shape overlap (IoU), n = 31 | 0.60 | 0.92 | +0.32 [+0.29, +0.35] | 31 / 0 / 0 | < 0.001 |
-| Room type correct, n = 26 | 33% | 68% | +36 pts [+17, +53] | 18 / 3 / 5 | 0.005 |
-| Connections (F1) | 0.003 | 0.66 | +0.65 [+0.59, +0.71] | 145 / 5 / 0 | < 0.001 |
-| Door vs. open correct, n = 5 | 50% | 100% | +50 pts [+10, +90] | 3 / 2 / 0 | 0.50 |
-| Side direction correct, n = 5 | 60% | 99% | +39 pts [+0, +79] | 2 / 3 / 0 | 0.50 |
+| Room precision | 0.08 | 0.91 | +0.83 [+0.79, +0.87] | 144 / 5 / 1 | < 0.001 |
+| Room recall | 0.05 | 0.89 | +0.83 [+0.79, +0.87] | 146 / 4 / 0 | < 0.001 |
+| Rooms found (F1) | 0.06 | 0.90 | +0.84 [+0.80, +0.87] | 147 / 3 / 0 | < 0.001 |
+| Room type correct, n = 33 | 32% | 65% | +33 pts [+17, +47] | 24 / 3 / 6 | < 0.001 |
+| Connection precision | 0.04 | 0.82 | +0.78 [+0.73, +0.83] | 144 / 4 / 2 | < 0.001 |
+| Connection recall | 0.03 | 0.79 | +0.77 [+0.72, +0.81] | 146 / 4 / 0 | < 0.001 |
+| Connections (F1) | 0.03 | 0.80 | +0.78 [+0.73, +0.82] | 146 / 4 / 0 | < 0.001 |
 
-Strictly graded by size and style (untrained → trained):
-
-| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
-|---|---|---|---|---|
-| small | clean | 56% → 100% | 0.06 → 0.87 | 0.00 → 0.69 |
-| small | original | 84% → 100% | 0.07 → 0.85 | 0.01 → 0.68 |
-| medium | clean | 64% → 100% | 0.04 → 0.89 | 0.01 → 0.71 |
-| medium | original | 60% → 100% | 0.03 → 0.90 | 0.00 → 0.76 |
-| large | clean | 80% → 92% | 0.03 → 0.77 | 0.00 → 0.55 |
-| large | original | 44% → 96% | 0.02 → 0.78 | 0.00 → 0.55 |
-
-### For reference: validation (not held out*)
-
-On the 60 validation images, validation loss chose the trained model's checkpoint (the final step won, so the choice changed nothing), which is why test above is the main comparison.
-
-**Format repaired:** the untrained model matches 32 of 736 rooms (4.3%) against 613 (83%) after training, and 7 of its 1,005 connections.
+One-to-one, strict:
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
-| Valid JSON answer | 95% | 100% | +5 pts [+0, +12] | 3 / 57 / 0 | 0.50 (exact McNemar) |
+| Valid JSON answer | 65% | 98% | +33 pts [+25, +41] | 52 / 96 / 2 | < 0.001 (exact McNemar) |
+| Room precision | 0.06 | 0.88 | +0.82 [+0.77, +0.86] | 145 / 4 / 1 | < 0.001 |
+| Room recall | 0.03 | 0.82 | +0.79 [+0.75, +0.83] | 147 / 3 / 0 | < 0.001 |
+| Rooms found (F1) | 0.04 | 0.85 | +0.81 [+0.77, +0.84] | 147 / 3 / 0 | < 0.001 |
+| Room shape overlap (IoU), n = 31 | 0.60 | 0.92 | +0.32 [+0.29, +0.35] | 31 / 0 / 0 | < 0.001 |
+| Room type correct, n = 26 | 33% | 68% | +36 pts [+16, +54] | 18 / 3 / 5 | 0.005 |
+| Connections (F1) | 0.003 | 0.66 | +0.65 [+0.60, +0.71] | 145 / 5 / 0 | < 0.001 |
+| Door vs. open correct, n = 5 | 50% | 100% | +50 pts [+10, +90] | 3 / 2 / 0 | 0.500 |
+| Side direction correct, n = 5 | 60% | 99% | +39 pts [+0, +79] | 2 / 3 / 0 | 0.500 |
+
+### For reference: validation (not held out*)
+
+Validation loss chose the trained model's checkpoint (the final step won, so the choice changed nothing), which is why test above is the main comparison.
+
+**Region grade, format repaired:** the untrained model gets credit for 47 of 736 rooms, against 645 after training.
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 95% | 100% | +5 pts [+0, +12] | 3 / 57 / 0 | 0.250 (exact McNemar) |
+| Room precision | 0.12 | 0.94 | +0.82 [+0.77, +0.86] | 59 / 0 / 1 | < 0.001 |
+| Room recall | 0.09 | 0.89 | +0.80 [+0.74, +0.84] | 59 / 1 / 0 | < 0.001 |
+| Rooms found (F1) | 0.10 | 0.91 | +0.81 [+0.76, +0.85] | 59 / 0 / 1 | < 0.001 |
+| Room type correct, n = 28 | 30% | 77% | +47 pts [+32, +61] | 22 / 4 / 2 | < 0.001 |
+| Connection precision | 0.05 | 0.83 | +0.78 [+0.71, +0.84] | 59 / 0 / 1 | < 0.001 |
+| Connection recall | 0.06 | 0.79 | +0.73 [+0.66, +0.79] | 59 / 0 / 1 | < 0.001 |
+| Connections (F1) | 0.05 | 0.81 | +0.75 [+0.69, +0.81] | 59 / 0 / 1 | < 0.001 |
+
+| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
+|---|---|---|---|---|
+| small | clean | 90% → 100% | 0.16 → 0.94 | 0.12 → 0.87 |
+| small | original | 100% → 100% | 0.16 → 0.94 | 0.07 → 0.84 |
+| medium | clean | 100% → 100% | 0.11 → 0.92 | 0.05 → 0.81 |
+| medium | original | 90% → 100% | 0.10 → 0.89 | 0.04 → 0.80 |
+| large | clean | 90% → 100% | 0.01 → 0.92 | 0.00 → 0.82 |
+| large | original | 100% → 100% | 0.06 → 0.85 | 0.03 → 0.68 |
+
+**One-to-one, format repaired:**
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 95% | 100% | +5 pts [+0, +12] | 3 / 57 / 0 | 0.500 (exact McNemar) |
 | Room precision | 0.09 | 0.91 | +0.82 [+0.79, +0.85] | 60 / 0 / 0 | < 0.001 |
 | Room recall | 0.06 | 0.84 | +0.78 [+0.74, +0.82] | 60 / 0 / 0 | < 0.001 |
 | Rooms found (F1) | 0.07 | 0.87 | +0.80 [+0.77, +0.83] | 60 / 0 / 0 | < 0.001 |
 | Room shape overlap (IoU), n = 24 | 0.60 | 0.91 | +0.31 [+0.28, +0.34] | 24 / 0 / 0 | < 0.001 |
-| Room type correct, n = 24 | 28% | 75% | +46 pts [+29, +62] | 18 / 4 / 2 | 0.001 |
+| Room type correct, n = 24 | 28% | 75% | +46 pts [+29, +61] | 18 / 4 / 2 | 0.001 |
 | Connections (F1) | 0.007 | 0.67 | +0.67 [+0.59, +0.74] | 59 / 1 / 0 | < 0.001 |
+| Door vs. open correct, n = 5 | 60% | 93% | +33 pts [+0, +63] | 3 / 1 / 1 | 0.500 |
+| Side direction correct, n = 4 | 50% | 98% | +48 pts | 3 / 1 / 0 | – |
 
-| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
-|---|---|---|---|---|
-| small | clean | 90% → 100% | 0.06 → 0.88 | 0.00 → 0.66 |
-| small | original | 100% → 100% | 0.15 → 0.93 | 0.00 → 0.80 |
-| medium | clean | 100% → 100% | 0.09 → 0.85 | 0.02 → 0.66 |
-| medium | original | 90% → 100% | 0.07 → 0.87 | 0.01 → 0.73 |
-| large | clean | 90% → 100% | 0.01 → 0.87 | 0.00 → 0.65 |
-| large | original | 100% → 100% | 0.05 → 0.83 | 0.01 → 0.53 |
+**Strict:** untrained answer formats were 27 well-formed, 22 bare lists, 8 flat polygons, 2 invalid JSON, 1 cut off.
 
-**Strict:** untrained answer formats were 27 well-formed, 22 bare lists, 8 flat polygons, 2 invalid JSON, 1 cut off. It matches 12 of 736 rooms (1.6%), and none of its 496 connections.
+Region grade, strict:
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 53% | 100% | +47 pts [+35, +58] | 28 / 32 / 0 | < 0.001 (exact McNemar) |
+| Room precision | 0.08 | 0.94 | +0.86 [+0.80, +0.91] | 58 / 1 / 1 | < 0.001 |
+| Room recall | 0.05 | 0.89 | +0.84 [+0.78, +0.88] | 59 / 1 / 0 | < 0.001 |
+| Rooms found (F1) | 0.05 | 0.91 | +0.85 [+0.81, +0.90] | 59 / 0 / 1 | < 0.001 |
+| Room type correct, n = 14 | 43% | 88% | +45 pts [+18, +68] | 9 / 4 / 1 | 0.009 |
+| Connection precision | 0.03 | 0.83 | +0.81 [+0.74, +0.87] | 59 / 0 / 1 | < 0.001 |
+| Connection recall | 0.02 | 0.79 | +0.76 [+0.70, +0.83] | 59 / 0 / 1 | < 0.001 |
+| Connections (F1) | 0.02 | 0.81 | +0.78 [+0.71, +0.84] | 59 / 0 / 1 | < 0.001 |
+
+One-to-one, strict:
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
@@ -347,17 +424,8 @@ On the 60 validation images, validation loss chose the trained model's checkpoin
 | Room recall | 0.03 | 0.84 | +0.82 [+0.78, +0.86] | 60 / 0 / 0 | < 0.001 |
 | Rooms found (F1) | 0.03 | 0.87 | +0.84 [+0.81, +0.87] | 60 / 0 / 0 | < 0.001 |
 | Room shape overlap (IoU), n = 11 | 0.59 | 0.90 | +0.32 [+0.26, +0.36] | 11 / 0 / 0 | 0.002 |
-| Room type correct, n = 11 | 45% | 88% | +42 pts [+12, +72] | 6 / 4 / 1 | 0.031 |
+| Room type correct, n = 11 | 45% | 88% | +42 pts [+12, +71] | 6 / 4 / 1 | 0.031 |
 | Connections (F1) | 0.00 | 0.67 | +0.67 [+0.60, +0.74] | 59 / 1 / 0 | < 0.001 |
-
-| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
-|---|---|---|---|---|
-| small | clean | 30% → 100% | 0.00 → 0.88 | 0.00 → 0.66 |
-| small | original | 70% → 100% | 0.11 → 0.93 | 0.00 → 0.80 |
-| medium | clean | 50% → 100% | 0.02 → 0.85 | 0.00 → 0.66 |
-| medium | original | 70% → 100% | 0.04 → 0.87 | 0.00 → 0.73 |
-| large | clean | 70% → 100% | 0.01 → 0.87 | 0.00 → 0.65 |
-| large | original | 30% → 100% | 0.01 → 0.83 | 0.00 → 0.53 |
 
 ## Possible next steps (not started; each needs your go-ahead)
 
