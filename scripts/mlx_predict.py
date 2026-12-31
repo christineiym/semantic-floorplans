@@ -24,7 +24,8 @@ def main():
     ap.add_argument("--items", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int, default=None, help="first N images of items.csv")
-    ap.add_argument("--max-tokens", type=int, default=5000)
+    ap.add_argument("--ids", default=None, help="comma-separated img_index values to run (instead of --limit)")
+    ap.add_argument("--max-tokens", type=int, default=6500)
     a = ap.parse_args()
 
     import pandas as pd
@@ -33,6 +34,8 @@ def main():
     from floorgraph.prompts import SYSTEM_PROMPT, USER_PROMPT
 
     items = pd.read_csv(a.items).drop_duplicates("img_index")
+    if a.ids:
+        items = items[items.img_index.isin([int(x) for x in a.ids.split(",")])]
     if a.limit:
         items = items.head(a.limit)
     model, processor = load(a.model, adapter_path=a.adapter)
@@ -40,10 +43,16 @@ def main():
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": USER_PROMPT}]
     prompt = apply_chat_template(processor, config, messages, num_images=1, enable_thinking=False)
 
-    with open(a.out, "w", newline="") as fh:
+    done = set()
+    if os.path.exists(a.out) and os.path.getsize(a.out) > 0:  # resume: keep answers already written
+        done = set(pd.read_csv(a.out)["id"].astype(int))
+    with open(a.out, "a" if done else "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["id", "raw_response", "start_time", "end_time", "prompt_tokens", "generation_tokens", "gen_tps", "finish_reason"])
-        for _, r in items.iterrows():
+        if not done:
+            w.writerow(["id", "raw_response", "start_time", "end_time", "prompt_tokens", "generation_tokens", "gen_tps", "finish_reason"])
+        todo = items[~items.img_index.astype(int).isin(done)]
+        print(f"{len(done)} already done, {len(todo)} to go", flush=True)
+        for _, r in todo.iterrows():
             t0 = time.time()
             res = generate(model, processor, prompt, image=[r["image_path"]], max_tokens=a.max_tokens, temperature=0.0)
             t1 = time.time()

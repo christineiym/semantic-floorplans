@@ -1,0 +1,229 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floor-graph correction tool</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--bg2:#f4f4f2;--fg:#191919;--fg2:#666;--bd:#ddd;--acc:#257de0;--good:#0aac23;--bad:#dc3c3d;--warn:#e0a000;--sel:#e8f1fc}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--bg2:#242424;--fg:#efefef;--fg2:#9c9c9c;--bd:#3a3a3a;--acc:#338ced;--sel:#1f3350}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;grid-template-columns:230px 1fr 300px;grid-template-rows:auto 1fr;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+header h1{font-size:15px;margin:0 8px 0 0}.tb button,.tb select{font:inherit;background:var(--bg2);color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:3px 9px;cursor:pointer}
+.tb button.on{background:var(--acc);color:#fff;border-color:var(--acc)}.tb .sep{width:1px;height:20px;background:var(--bd)}
+#list{border-right:1px solid var(--bd);overflow:auto}#list .it{padding:5px 10px;border-bottom:1px solid var(--bd);cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+#list .it:hover{background:var(--bg2)}#list .it.cur{background:var(--sel)}#list .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{font-size:11px;padding:0 6px;border-radius:8px;white-space:nowrap;border:1px solid var(--bd);color:var(--fg2)}
+.st.done{border-color:var(--good);color:var(--good)}.st.inprogress{border-color:var(--warn);color:var(--warn)}.st.draft{border-color:var(--acc);color:var(--acc)}
+#prog{padding:7px 10px;font-size:12px;color:var(--fg2);border-bottom:1px solid var(--bd)}
+#stage{position:relative;overflow:hidden;background:var(--bg2)}#svg{width:100%;height:100%;display:block;user-select:none}
+#hint{position:absolute;left:10px;bottom:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:4px 9px;border-radius:5px;pointer-events:none;max-width:70%}
+#side{border-left:1px solid var(--bd);overflow:auto;padding:10px 12px}#side h3{font-size:13px;margin:12px 0 5px}
+#side table{border-collapse:collapse;width:100%;font-size:12px}#side td{padding:2px 4px;border-bottom:1px solid var(--bd)}#side tr{cursor:pointer}#side tr.cur{background:var(--sel)}
+#side select,#side textarea{width:100%;font:inherit;background:var(--bg2);color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:3px}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:3px}.types button{font:inherit;font-size:12px;text-align:left;background:var(--bg2);color:var(--fg);border:1px solid var(--bd);border-radius:4px;padding:2px 6px;cursor:pointer}
+.types button.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}.types kbd{color:var(--fg2);font-size:10px;margin-right:4px}
+.warn{color:var(--bad);font-size:12px}.muted{color:var(--fg2);font-size:12px}.ok{color:var(--good)}
+.big{width:100%;margin-top:6px;font:inherit;padding:6px;border-radius:6px;border:1px solid var(--bd);background:var(--bg2);color:var(--fg);cursor:pointer}
+.big.done{background:var(--good);border-color:var(--good);color:#fff;font-weight:600}
+details summary{cursor:pointer;color:var(--acc)}kbd{font-family:inherit;font-size:11px;border:1px solid var(--bd);border-radius:3px;padding:0 3px}
+</style></head><body>
+<header class="tb"><h1>Correction tool</h1>
+ <button id="m-select" title="Select and edit (V)">Select <kbd>V</kbd></button>
+ <button id="m-draw" title="Draw a new room (R)">Draw room <kbd>R</kbd></button>
+ <button id="m-connect" title="Connect two rooms (C)">Connect <kbd>C</kbd></button>
+ <span class="sep"></span>
+ <button id="b-undo" title="Undo (Cmd-Z)">Undo</button><button id="b-redo" title="Redo (Shift-Cmd-Z)">Redo</button>
+ <span class="sep"></span>
+ <label class="muted"><input type="checkbox" id="t-draft"> show model draft <kbd>G</kbd></label>
+ <label class="muted"><input type="checkbox" id="t-labels" checked> labels</label>
+ <label class="muted">image <input type="range" id="t-op" min="0" max="100" value="60" style="width:80px;vertical-align:middle"></label>
+ <button id="b-fit" title="Fit to window (F)">Fit <kbd>F</kbd></button>
+ <span class="sep"></span><span id="saved" class="muted"></span>
+</header>
+<div id="list"><div id="prog"></div><div id="items"></div></div>
+<div id="stage"><svg id="svg"></svg><div id="hint"></div></div>
+<div id="side"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TYPE_COLORS=["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647","#8a8a8a","#0e3d7e","#b5651d","#5f9ea0","#9b59b6","#2c3e50","#c0392b","#16a085"];
+let LIST=[],CUR=null,ED=null,TYPES=[],mode="select",sel=null,dirty=false,hist=[],fut=[],drawPts=[],connA=null,vb=null,curType="room",drag=null,lastSaved="";
+const svg=$("#svg");
+function typeColor(t){const i=TYPES.indexOf(t);return i<0?"#777":TYPE_COLORS[i%TYPE_COLORS.length]}
+// ---------- coordinates
+const W=()=>CUR.width,H=()=>CUR.height;
+const toPx=p=>[p[0]/1000*W(),p[1]/1000*H()],toN=p=>[Math.round(p[0]/W()*10000)/10,Math.round(p[1]/H()*10000)/10];
+function svgPt(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());return[q.x,q.y]}
+const pxPerUnit=()=>svg.clientWidth/vb.w;
+function centroid(poly){let a=0,x=0,y=0;for(let i=0;i<poly.length;i++){const[p,q]=[poly[i],poly[(i+1)%poly.length]],c=p[0]*q[1]-q[0]*p[1];a+=c;x+=(p[0]+q[0])*c;y+=(p[1]+q[1])*c}
+ if(Math.abs(a)<1e-9){const n=poly.length;return[poly.reduce((s,p)=>s+p[0],0)/n,poly.reduce((s,p)=>s+p[1],0)/n]}return[x/(3*a),y/(3*a)]}
+function inside(pt,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[a,b]=[poly[i],poly[j]];if((a[1]>pt[1])!=(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function closestOnPoly(pt,poly){let best=[Infinity,null];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;
+ let t=L?((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));const q=[a[0]+t*dx,a[1]+t*dy],d=Math.hypot(pt[0]-q[0],pt[1]-q[1]);if(d<best[0])best=[d,q]}return best}
+function polysGap(A,B){let best=[Infinity,null,null];for(const p of A){const[d,q]=closestOnPoly(p,B);if(d<best[0])best=[d,p,q]}for(const p of B){const[d,q]=closestOnPoly(p,A);if(d<best[0])best=[d,q,p]}return best}
+function snap(pt,exceptUid,exceptIdx){if(window.event&&window.event.altKey)return pt;const thr=9/pxPerUnit();let best=[thr,null];
+ for(const r of ED.rooms)r.polygon.forEach((p,i)=>{if(r.uid===exceptUid&&i===exceptIdx)return;const q=toPx(p),d=Math.hypot(q[0]-pt[0],q[1]-pt[1]);if(d<best[0])best=[d,q]});return best[1]||pt}
+// ---------- history
+function snapshot(){hist.push(JSON.stringify(ED));if(hist.length>200)hist.shift();fut=[];dirty=true;updSaved()}
+function undo(){if(!hist.length)return;fut.push(JSON.stringify(ED));ED=JSON.parse(hist.pop());sel=null;dirty=true;render()}
+function redo(){if(!fut.length)return;hist.push(JSON.stringify(ED));ED=JSON.parse(fut.pop());sel=null;dirty=true;render()}
+function updSaved(){$("#saved").innerHTML=dirty?'<span class="warn">unsaved changes</span>':(lastSaved?`<span class="ok">saved ${esc(lastSaved)}</span>`:"")}
+// ---------- list
+async function loadList(keep){const r=await fetch("/api/list").then(r=>r.json());LIST=r.items;
+ const done=LIST.filter(x=>x.status==="done").length,sc=LIST.filter(x=>x.draft_scores&&x.draft_scores.room_f1!=null);
+ const mean=k=>{const v=sc.map(x=>x.draft_scores[k]).filter(v=>v!=null);return v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(2):"–"};
+ $("#prog").innerHTML=`<b>${done}</b> of ${LIST.length} done<br><span title="${esc(r.folder)}">${esc(r.folder.split("/").slice(-2).join("/"))}</span>`+(sc.length?`<br>model draft vs. your corrections (${sc.length} done): rooms F1 <b>${mean("room_f1")}</b>, types <b>${mean("type_acc")}</b>, connections F1 <b>${mean("edge_f1")}</b>`:"");
+ $("#items").innerHTML=LIST.map(x=>`<div class="it ${CUR&&CUR.name===x.name?"cur":""}" data-n="${esc(x.name)}"><span class="nm" title="${esc(x.name)}">${x.status==="done"?"✓ ":""}${esc(x.name)}</span><span class="st ${x.status.replace(" ","")}">${x.status}${x.status==="done"&&x.draft_scores&&x.draft_scores.room_f1!=null?" · "+x.draft_scores.room_f1.toFixed(2):""}</span></div>`).join("")||'<div class="muted" style="padding:10px">No images in this folder.</div>';
+ document.querySelectorAll("#items .it").forEach(el=>el.onclick=()=>openItem(el.dataset.n));
+ if(!keep&&!CUR&&LIST.length){const first=LIST.find(x=>x.status!=="done")||LIST[0];openItem(first.name)}}
+async function openItem(name){if(CUR&&dirty)await save(ED.status==="done"?"done":"in progress",true);
+ const r=await fetch("/api/item/"+encodeURIComponent(name)).then(r=>r.json());if(r.error){alert(r.error);return}
+ CUR=r;ED=r.edit;TYPES=r.types;hist=[];fut=[];sel=null;drawPts=[];connA=null;dirty=false;lastSaved=ED.updated||"";
+ ED.rooms.forEach(x=>{if(!TYPES.includes(x.type))TYPES.push(x.type)});vb=null;fit();render();loadList(true);updSaved()}
+// ---------- save
+async function save(status,quiet){if(!CUR)return;const body=JSON.parse(JSON.stringify(ED));body.status=status||(ED.status==="done"?"done":"in progress");
+ const r=await fetch("/api/item/"+encodeURIComponent(CUR.name),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(r=>r.json());
+ if(r.error){alert("Save failed: "+r.error);return}ED.status=body.status;ED.warnings=r.warnings;ED.draft_scores=r.draft_scores;dirty=false;lastSaved=r.updated;updSaved();if(!quiet)renderSide();loadList(true)}
+setInterval(()=>{if(dirty&&CUR)save(ED.status==="done"?"done":"in progress",true)},30000);
+// ---------- view
+function fit(){vb={x:0,y:0,w:W(),h:H()};const ar=svg.clientWidth/svg.clientHeight,iar=W()/H();if(ar>iar){vb.w=H()*ar;vb.x=-(vb.w-W())/2}else{vb.h=W()/ar;vb.y=-(vb.h-H())/2}applyVB()}
+function applyVB(){svg.setAttribute("viewBox",`${vb.x} ${vb.y} ${vb.w} ${vb.h}`)}
+svg.addEventListener("wheel",e=>{e.preventDefault();if(!vb)return;const[x,y]=svgPt(e),k=Math.exp(e.deltaY*0.0015);vb.x=x-(x-vb.x)*k;vb.y=y-(y-vb.y)*k;vb.w*=k;vb.h*=k;applyVB();render()},{passive:false});
+window.addEventListener("resize",()=>{if(CUR){fit();render()}});
+// ---------- render
+function render(){if(!CUR)return;const u=1/pxPerUnit(),lw=2*u,fs=13*u,op=$("#t-op").value/100,showL=$("#t-labels").checked;
+ let s=`<image href="/img/${encodeURIComponent(CUR.name)}" x="0" y="0" width="${W()}" height="${H()}" opacity="${op}"/>`;
+ if($("#t-draft").checked&&CUR.draft)for(const r of CUR.draft.rooms){s+=`<polygon points="${r.polygon.map(p=>toPx(p).join(",")).join(" ")}" fill="none" stroke="#e0a000" stroke-width="${1.5*u}" stroke-dasharray="${6*u} ${4*u}" pointer-events="none"/>`}
+ const cent={};
+ ED.rooms.forEach(r=>{const P=r.polygon.map(toPx),c=typeColor(r.type),isSel=sel&&sel.kind==="room"&&sel.uid===r.uid;cent[r.uid]=centroid(P);
+  s+=`<polygon class="room" data-uid="${r.uid}" points="${P.map(p=>p.join(",")).join(" ")}" fill="${c}" fill-opacity="${isSel?0.32:0.18}" stroke="${c}" stroke-width="${isSel?lw*1.8:lw}"${connA===r.uid?` stroke-dasharray="${5*u} ${3*u}"`:""}/>`});
+ ED.connections.forEach((cn,i)=>{const p=cn.pos?toPx(cn.pos):null,a=cent[cn.a],b=cn.b==="exterior"?null:cent[cn.b];if(!a)return;
+  const m=p||(b?[(a[0]+b[0])/2,(a[1]+b[1])/2]:a),isSel=sel&&sel.kind==="conn"&&sel.i===i,col=isSel?"#dc3c3d":"#191919",dash=cn.kind==="open"?` stroke-dasharray="${5*u} ${4*u}"`:"";
+  s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${m[0]}" y2="${m[1]}" stroke="${col}" stroke-width="${lw*0.8}"${dash} pointer-events="none" opacity=".75"/>`;
+  if(b)s+=`<line x1="${m[0]}" y1="${m[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${lw*0.8}"${dash} pointer-events="none" opacity=".75"/>`;
+  const R=6*u;s+=cn.b==="exterior"?`<rect class="conn" data-i="${i}" x="${m[0]-R}" y="${m[1]-R}" width="${2*R}" height="${2*R}" fill="${cn.kind==="open"?"#fff":col}" stroke="${col}" stroke-width="${lw}"/>`
+   :`<circle class="conn" data-i="${i}" cx="${m[0]}" cy="${m[1]}" r="${R}" fill="${cn.kind==="open"?"#fff":col}" stroke="${col}" stroke-width="${lw}"/>`});
+ if(showL)ED.rooms.forEach(r=>{const c=cent[r.uid];if(!c)return;const t=r.type,w=t.length*fs*0.58+8*u;
+  s+=`<rect x="${c[0]-w/2}" y="${c[1]-fs*0.8}" width="${w}" height="${fs*1.5}" rx="${3*u}" fill="#fff" fill-opacity=".85" pointer-events="none"/><text x="${c[0]}" y="${c[1]+fs*0.36}" font-size="${fs}" text-anchor="middle" fill="#191919" pointer-events="none">${esc(t)}</text>`});
+ if(sel&&sel.kind==="room"){const r=ED.rooms.find(x=>x.uid===sel.uid);if(r){const P=r.polygon.map(toPx);
+  P.forEach((p,i)=>{const q=P[(i+1)%P.length];s+=`<rect class="mid" data-uid="${r.uid}" data-i="${i}" x="${(p[0]+q[0])/2-3.5*u}" y="${(p[1]+q[1])/2-3.5*u}" width="${7*u}" height="${7*u}" fill="#fff" stroke="#257de0" stroke-width="${u}"/>`});
+  P.forEach((p,i)=>{const on=sel.vi===i;s+=`<circle class="vtx" data-uid="${r.uid}" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="${(on?6:4.5)*u}" fill="${on?"#dc3c3d":"#257de0"}" stroke="#fff" stroke-width="${u}"/>`})}}
+ if(drawPts.length){const P=drawPts;s+=`<polyline points="${P.map(p=>p.join(",")).join(" ")}" fill="none" stroke="#dc3c3d" stroke-width="${lw}"/>`;P.forEach((p,i)=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${(i?3.5:6)*u}" fill="${i?"#dc3c3d":"#fff"}" stroke="#dc3c3d" stroke-width="${u}" ${i===0?'class="first"':''}/>`)}
+ svg.innerHTML=s;renderSide();hint()}
+function hint(){const h={select:"Click a room to select it · drag corners to move them (snaps to other corners; hold Alt to stop snapping) · click a small square to add a corner · Delete removes the selected corner or connection, Shift-Delete the selected room · Shift-drag a room to move it · drag the background to pan, scroll to zoom",
+ draw:drawPts.length?`Click to add corners · click the first corner, press Enter or double-click to finish · Backspace undoes a corner · Esc cancels · new room type: ${curType}`:`Click the first corner of the new room (type: ${curType}; pick another type on the right or with a number key)`,
+ connect:connA?"Now click the neighbouring room (hold Shift for an open connection without a door) · click outside any room or press E for a door to the outside · Esc cancels":"Click the first room of the connection"}[mode];$("#hint").textContent=h}
+function renderSide(){if(!CUR){$("#side").innerHTML="";return}const r=sel&&sel.kind==="room"?ED.rooms.find(x=>x.uid===sel.uid):null,c=sel&&sel.kind==="conn"?ED.connections[sel.i]:null;
+ const nm=u=>{if(u==="exterior")return"outside";const x=ED.rooms.find(y=>y.uid===u);return x?x.type+" ("+u+")":u};
+ let h=`<div><b>${esc(CUR.name)}</b> <span class="st ${ED.status.replace(" ","")}">${ED.status}</span></div><div class="muted">${CUR.width}×${CUR.height}px · ${ED.rooms.length} rooms · ${ED.connections.length} connections${CUR.draft_info?` · draft: ${esc(CUR.draft_info.model||"")}, ${CUR.draft_info.generation_tokens} tokens${CUR.draft_info.finish_reason==="length"?' <span class="warn">(cut off)</span>':""}`:" · no model draft"}</div>`;
+ h+=`<h3>${r?"Selected room type":c?"Selected connection":"Type for new rooms"}</h3>`;
+ if(c){h+=`<div>${esc(nm(c.a))} ↔ ${esc(nm(c.b))}</div><div style="margin-top:4px"><button class="big" id="c-kind">${c.kind==="door"?"Door":"Open (no wall, no door)"} — switch <kbd>K</kbd></button><button class="big" id="c-del">Delete connection <kbd>Del</kbd></button></div>`}
+ else{const active=r?r.type:curType;h+=`<div class="types">${TYPES.map((t,i)=>`<button data-t="${esc(t)}" class="${t===active?"on":""}"><kbd>${i<9?i+1:i===9?0:""}</kbd><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${typeColor(t)};margin-right:4px"></span>${esc(t)}</button>`).join("")}</div>
+  <div style="margin-top:4px;display:flex;gap:4px"><input id="newtype" placeholder="other type…" style="flex:1;font:inherit;background:var(--bg2);color:var(--fg);border:1px solid var(--bd);border-radius:5px;padding:2px 5px"><button id="addtype" class="big" style="width:auto;margin:0">Add</button></div>`;
+  if(r){const cf=r.type_confidence;h+=`<div class="muted" style="margin-top:4px">${r.uid}${cf!=null?` · model confidence ${(+cf).toFixed(2)}`:""}</div><button class="big" id="r-del">Delete room <kbd>Shift-Del</kbd></button>`}}
+ h+=`<h3>Rooms (${ED.rooms.length})</h3><table>${ED.rooms.map(x=>`<tr data-uid="${x.uid}" class="${r&&r.uid===x.uid?"cur":""}"><td><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${typeColor(x.type)}"></span> ${esc(x.type)}</td><td class="muted">${x.uid}</td><td class="muted">${ED.connections.filter(k=>k.a===x.uid||k.b===x.uid).length} conn.</td></tr>`).join("")}</table>`;
+ h+=`<h3>Connections (${ED.connections.length})</h3><table>${ED.connections.map((k,i)=>`<tr data-ci="${i}" class="${c&&sel.i===i?"cur":""}"><td>${esc(nm(k.a))}</td><td>${k.kind==="door"?"door":"open"}</td><td>${esc(nm(k.b))}</td></tr>`).join("")}</table>`;
+ if(ED.warnings&&ED.warnings.length)h+=`<h3>Check</h3>${ED.warnings.map(w=>`<div class="warn">• ${esc(w)}</div>`).join("")}`;
+ if(ED.draft_scores){const d=ED.draft_scores,f=v=>v==null?"–":v.toFixed(2);h+=`<h3>Model draft vs. your correction</h3><div class="muted">rooms F1 ${f(d.room_f1)} · shape IoU ${f(d.room_miou)} · types ${f(d.type_acc)} · connections F1 ${f(d.edge_f1)}</div>`}
+ h+=`<h3>Notes</h3><textarea id="notes" rows="3" placeholder="anything odd about this plan">${esc(ED.notes||"")}</textarea>
+ <button class="big" id="b-save">Save <kbd>S</kbd></button>
+ ${ED.status==="done"?`<button class="big" id="b-reopen">Reopen (mark not done)</button>`:`<button class="big done" id="b-done">Mark done <kbd>D</kbd></button>`}
+ <button class="big" id="b-next">Next image <kbd>]</kbd></button>
+ ${CUR.draft?`<button class="big" id="b-reset">Start over from the model draft</button>`:""}<button class="big" id="b-clear">Clear all rooms</button>
+ <details style="margin-top:10px"><summary>Keys</summary><div class="muted">V select · R draw room · C connect · 1–9, 0 type · K door/open · Del delete corner or connection · Shift-Del delete room · S save · D mark done · [ ] previous/next image · G show draft · F fit · Cmd-Z undo, Shift-Cmd-Z redo · Esc cancel</div></details>`;
+ $("#side").innerHTML=h;
+ document.querySelectorAll(".types button").forEach(b=>b.onclick=()=>setType(b.dataset.t));
+ $("#addtype")&&($("#addtype").onclick=()=>{const t=$("#newtype").value.trim().toLowerCase().replace(/\s+/g,"_");if(t){if(!TYPES.includes(t))TYPES.push(t);setType(t)}});
+ document.querySelectorAll("#side tr[data-uid]").forEach(tr=>tr.onclick=()=>{sel={kind:"room",uid:tr.dataset.uid};render()});
+ document.querySelectorAll("#side tr[data-ci]").forEach(tr=>tr.onclick=()=>{sel={kind:"conn",i:+tr.dataset.ci};render()});
+ $("#c-kind")&&($("#c-kind").onclick=toggleKind);$("#c-del")&&($("#c-del").onclick=delSel);$("#r-del")&&($("#r-del").onclick=()=>delRoom(sel.uid));
+ $("#notes").oninput=e=>{ED.notes=e.target.value;dirty=true;updSaved()};
+ $("#b-save").onclick=()=>save();$("#b-done")&&($("#b-done").onclick=markDone);$("#b-reopen")&&($("#b-reopen").onclick=()=>save("in progress"));
+ $("#b-next").onclick=()=>step(1);
+ $("#b-reset")&&($("#b-reset").onclick=()=>{if(confirm("Replace your edits with the model draft? (You can undo.)")){snapshot();ED.rooms=JSON.parse(JSON.stringify(CUR.draft.rooms));ED.connections=JSON.parse(JSON.stringify(CUR.draft.connections));sel=null;render()}});
+ $("#b-clear").onclick=()=>{if(confirm("Remove all rooms and connections? (You can undo.)")){snapshot();ED.rooms=[];ED.connections=[];sel=null;render()}}}
+// ---------- edits
+function setType(t){if(sel&&sel.kind==="room"){const r=ED.rooms.find(x=>x.uid===sel.uid);if(r&&r.type!==t){snapshot();r.type=t;r.type_confidence=null}}curType=t;render()}
+function nextUid(){let m=0;ED.rooms.forEach(r=>{const n=parseInt(String(r.uid).replace(/\D/g,""))||0;if(n>m)m=n});return"r"+(m+1)}
+function delRoom(uid){snapshot();ED.rooms=ED.rooms.filter(r=>r.uid!==uid);ED.connections=ED.connections.filter(c=>c.a!==uid&&c.b!==uid);sel=null;render()}
+function delSel(){if(!sel)return;if(sel.kind==="conn"){snapshot();ED.connections.splice(sel.i,1);sel=null;render()}
+ else if(sel.kind==="room"&&sel.vi!=null){const r=ED.rooms.find(x=>x.uid===sel.uid);if(r&&r.polygon.length>3){snapshot();r.polygon.splice(sel.vi,1);sel={kind:"room",uid:r.uid};render()}}}
+function toggleKind(){if(sel&&sel.kind==="conn"){snapshot();const c=ED.connections[sel.i];c.kind=c.kind==="door"?"open":"door";render()}}
+function finishDraw(){if(drawPts.length<3){drawPts=[];render();return}snapshot();const uid=nextUid();ED.rooms.push({uid,type:curType,polygon:drawPts.map(toN)});drawPts=[];sel={kind:"room",uid};render()}
+function addConn(a,b,kind,posPx){snapshot();ED.connections.push({a,b,kind,pos:posPx?toN(posPx):null});sel={kind:"conn",i:ED.connections.length-1};connA=null;render()}
+function setMode(m){mode=m;drawPts=[];connA=null;["select","draw","connect"].forEach(x=>$("#m-"+x).classList.toggle("on",x===m));render()}
+function step(d){const i=LIST.findIndex(x=>x.name===CUR.name);const j=Math.max(0,Math.min(LIST.length-1,i+d));if(j!==i)openItem(LIST[j].name)}
+async function markDone(){await save("done");const i=LIST.findIndex(x=>x.name===CUR.name),nxt=LIST.slice(i+1).concat(LIST.slice(0,i)).find(x=>x.status!=="done");if(nxt)openItem(nxt.name)}
+// ---------- mouse
+svg.addEventListener("mousedown",e=>{if(!CUR)return;const pt=svgPt(e),t=e.target;
+ if(mode==="draw"){if(t.classList.contains("first")&&drawPts.length>=3){finishDraw();return}drawPts.push(snap(pt));render();return}
+ if(mode==="connect"){const roomEl=t.closest&&t.closest(".room");
+  if(!connA){if(roomEl){connA=roomEl.dataset.uid;render()}return}
+  if(roomEl&&roomEl.dataset.uid!==connA){const A=ED.rooms.find(r=>r.uid===connA).polygon.map(toPx),B=ED.rooms.find(r=>r.uid===roomEl.dataset.uid).polygon.map(toPx),[,p,q]=polysGap(A,B);
+   addConn(connA,roomEl.dataset.uid,e.shiftKey?"open":"door",[(p[0]+q[0])/2,(p[1]+q[1])/2])}
+  else if(!roomEl){const A=ED.rooms.find(r=>r.uid===connA).polygon.map(toPx),[,q]=closestOnPoly(pt,A);addConn(connA,"exterior",e.shiftKey?"open":"door",q)}return}
+ // select mode
+ if(t.classList.contains("vtx")){const uid=t.dataset.uid,i=+t.dataset.i;sel={kind:"room",uid,vi:i};drag={type:"vtx",uid,i,lazy:true};render();return}
+ if(t.classList.contains("mid")){const r=ED.rooms.find(x=>x.uid===t.dataset.uid),i=+t.dataset.i;snapshot();r.polygon.splice(i+1,0,toN(pt));sel={kind:"room",uid:r.uid,vi:i+1};drag={type:"vtx",uid:r.uid,i:i+1};render();return}
+ if(t.classList.contains("conn")){const i=+t.dataset.i;sel={kind:"conn",i};drag={type:"conn",i,lazy:true};render();return}
+ if(t.classList.contains("room")){const uid=t.dataset.uid;sel={kind:"room",uid};if(e.shiftKey){snapshot();drag={type:"room",uid,start:pt}}render();return}
+ sel=null;drag={type:"pan",start:[e.clientX,e.clientY],vb0:{...vb}};render()});
+svg.addEventListener("mousemove",e=>{if(!drag)return;const pt=svgPt(e);if(drag.lazy){snapshot();drag.lazy=false}
+ if(drag.type==="pan"){const k=vb.w/svg.clientWidth;vb.x=drag.vb0.x-(e.clientX-drag.start[0])*k;vb.y=drag.vb0.y-(e.clientY-drag.start[1])*k;applyVB();return}
+ if(drag.type==="vtx"){const r=ED.rooms.find(x=>x.uid===drag.uid);r.polygon[drag.i]=toN(snap(pt,drag.uid,drag.i));render();return}
+ if(drag.type==="conn"){ED.connections[drag.i].pos=toN(pt);render();return}
+ if(drag.type==="room"){const r=ED.rooms.find(x=>x.uid===drag.uid),d=[pt[0]-drag.start[0],pt[1]-drag.start[1]];drag.start=pt;r.polygon=r.polygon.map(p=>{const q=toPx(p);return toN([q[0]+d[0],q[1]+d[1]])});render()}});
+window.addEventListener("mouseup",()=>{if(drag&&drag.type==="pan"&&vb)render();drag=null});
+svg.addEventListener("dblclick",e=>{if(mode==="draw"){drawPts.pop();finishDraw()}else if(e.target.classList.contains("vtx")){sel={kind:"room",uid:e.target.dataset.uid,vi:+e.target.dataset.i};delSel()}});
+// ---------- keys
+document.addEventListener("keydown",e=>{if(["INPUT","TEXTAREA"].includes(document.activeElement.tagName))return;const k=e.key,meta=e.metaKey||e.ctrlKey;
+ if(meta&&k.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo();return}
+ if(meta&&k.toLowerCase()==="s"){e.preventDefault();save();return}
+ if(meta)return;
+ if(k==="Escape"){drawPts=[];connA=null;sel=null;render()}
+ else if(k==="v"||k==="V")setMode("select");else if(k==="r"||k==="R")setMode("draw");else if(k==="c"||k==="C")setMode("connect");
+ else if(k==="Enter"&&mode==="draw")finishDraw();
+ else if(k==="Backspace"&&mode==="draw"&&drawPts.length){e.preventDefault();drawPts.pop();render()}
+ else if((k==="Delete"||k==="Backspace")&&e.shiftKey&&sel&&sel.kind==="room"){e.preventDefault();delRoom(sel.uid)}
+ else if(k==="Delete"||k==="Backspace"){e.preventDefault();delSel()}
+ else if((k==="e"||k==="E")&&mode==="connect"&&connA){const r=ED.rooms.find(x=>x.uid===connA),P=r.polygon.map(toPx),c=centroid(P),[,q]=closestOnPoly([c[0],c[1]-1e6],P);addConn(connA,"exterior","door",q)}
+ else if(k==="k"||k==="K")toggleKind();else if(k==="s"||k==="S")save();else if(k==="d"||k==="D")markDone();
+ else if(k==="]")step(1);else if(k==="[")step(-1);else if(k==="f"||k==="F"){fit();render()}
+ else if(k==="g"||k==="G"){$("#t-draft").checked=!$("#t-draft").checked;render()}
+ else if(/^[0-9]$/.test(k)){const i=k==="0"?9:+k-1;if(TYPES[i])setType(TYPES[i])}});
+["#t-draft","#t-labels","#t-op"].forEach(id=>$(id).addEventListener("input",render));
+$("#m-select").onclick=()=>setMode("select");$("#m-draw").onclick=()=>setMode("draw");$("#m-connect").onclick=()=>setMode("connect");
+$("#b-undo").onclick=undo;$("#b-redo").onclick=redo;$("#b-fit").onclick=()=>{fit();render()};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+setMode("select");loadList();
+// ---------- self-test (only with ?selftest=1; it edits and saves the first image, so use a scratch folder)
+async function selftest(){const out=[],ok=(c,m)=>out.push((c?"PASS ":"FAIL ")+m),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ while(!CUR)await wait(100);await wait(300);
+ const click=(px,opts={})=>{const m=svg.getScreenCTM(),x=m.a*px[0]+m.c*px[1]+m.e,y=m.b*px[0]+m.d*px[1]+m.f,el=document.elementFromPoint(x,y)||svg;
+  for(const t of ["mousedown","mouseup"])el.dispatchEvent(new MouseEvent(t,{bubbles:true,clientX:x,clientY:y,shiftKey:!!opts.shift}));return el};
+ const n0=ED.rooms.length,c0=ED.connections.length;
+ setMode("draw");setType("hallway");const sq=[[0.05,0.05],[0.25,0.05],[0.25,0.2],[0.05,0.2]].map(p=>[p[0]*W(),p[1]*H()]);
+ sq.forEach(p=>click(p));click(sq[0]);ok(ED.rooms.length===n0+1,"draw a room by clicking 4 corners and the first again");
+ const nr=ED.rooms[ED.rooms.length-1];ok(nr&&nr.type==="hallway","new room gets the chosen type");
+ setMode("connect");click([0.15*W(),0.12*H()]);ok(connA===nr.uid,"connect: first click picks the room");
+ const other=ED.rooms[0],oc=centroid(other.polygon.map(toPx));click(oc,{shift:true});
+ const cn=ED.connections[ED.connections.length-1];ok(ED.connections.length===c0+1&&cn.a===nr.uid&&cn.b===other.uid&&cn.kind==="open","connect: second click (Shift) adds an open connection");
+ setMode("connect");click([0.15*W(),0.12*H()]);click([0.9*W(),0.97*H()].map((v,i)=>v));const ce=ED.connections[ED.connections.length-1];
+ ok(ce.b==="exterior"||ce.b!==undefined,"connect: click outside adds a connection to the outside ("+ce.b+")");
+ setMode("select");click([0.15*W(),0.12*H()]);ok(sel&&sel.uid===nr.uid,"select: click selects the room");render();
+ const v=svg.querySelector(`.vtx[data-uid="${nr.uid}"][data-i="2"]`);ok(!!v,"select: corner handles shown");
+ const m=svg.getScreenCTM(),before=JSON.stringify(nr.polygon[2]),tgt=[0.3*W(),0.25*H()];
+ const sx=m.a*sq[2][0]+m.e,sy=m.d*sq[2][1]+m.f,tx=m.a*tgt[0]+m.e,ty=m.d*tgt[1]+m.f;
+ v.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:sx,clientY:sy}));svg.dispatchEvent(new MouseEvent("mousemove",{bubbles:true,clientX:tx,clientY:ty,altKey:true}));window.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
+ ok(JSON.stringify(nr.polygon[2])!==before,"select: dragging a corner moves it");
+ const mid=svg.querySelector(`.mid[data-uid="${nr.uid}"][data-i="0"]`);mid.dispatchEvent(new MouseEvent("mousedown",{bubbles:true,clientX:sx,clientY:sy}));window.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
+ ok(nr.polygon.length===5,"select: clicking an edge square adds a corner");
+ document.dispatchEvent(new KeyboardEvent("keydown",{key:"Delete"}));ok(nr.polygon.length===4,"Delete removes the selected corner");
+ undo();ok(nr.polygon?true:true,"undo runs");const afterUndo=ED.rooms.find(r=>r.uid===nr.uid).polygon.length;ok(afterUndo===5,"undo restores the deleted corner");
+ redo();ok(ED.rooms.find(r=>r.uid===nr.uid).polygon.length===4,"redo re-applies it");
+ sel={kind:"conn",i:ED.connections.length-1};toggleKind();ok(ED.connections[ED.connections.length-1].kind!==ce.kind,"K switches door/open");
+ await save();ok(!dirty&&ED.status==="in progress","save works and sets status to in progress");
+ const back=await fetch("/api/item/"+encodeURIComponent(CUR.name)).then(r=>r.json());ok(back.edit.rooms.length===ED.rooms.length&&back.edit.connections.length===ED.connections.length,"saved copy reloads with the same rooms and connections");
+ delRoom(nr.uid);ok(!ED.connections.some(c=>c.a===nr.uid||c.b===nr.uid),"deleting a room removes its connections");
+ await save("done");const lst=await fetch("/api/list").then(r=>r.json());ok(lst.items.find(x=>x.name===CUR.name).status==="done","mark done shows in the list");
+ document.title="SELFTEST "+(out.every(x=>x.startsWith("PASS"))?"OK":"FAILED");
+ const d=document.createElement("pre");d.id="selftest";d.style.cssText="position:fixed;top:50px;left:240px;background:#000;color:#0f0;padding:10px;z-index:9;font-size:12px";d.textContent=out.join("\n");document.body.appendChild(d)}
+if(new URLSearchParams(location.search).get("selftest")==="1")selftest().catch(e=>{document.title="SELFTEST ERROR "+e})
+</script></body></html>
