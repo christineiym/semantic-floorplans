@@ -175,6 +175,52 @@ Merging by size depends on the style: in original drawings the smallest rooms ar
 
 **The untrained model** (format repaired) has essentially nothing drawn on 53% of true rooms (best IoU below 0.1). Its 79 found rooms are 2.5% of the image away from the true walls, about 14× the trained model's distance.
 
+### Credit for alternative representations (region grade)
+
+The official grade pairs rooms one-to-one. So when two true rooms are drawn as one, one of them goes unmatched, and every connection touching it is lost, including those of correctly drawn rooms branching off it. The **region grade** groups rooms by location instead and compares the graphs at that level. It adds to the official grade; the official numbers above are unchanged. Code: `src/floorgraph/regions.py`; run with `python scripts/grade_regions.py`, which writes `runs/<split>/regions_<model>.csv` and `reports/regions_<split>.json`.
+
+**How it works:**
+- **Grouping by location.** A true room and an answer room are linked when one covers ≥ 60% of the other, or when the official matching paired them. Each linked group is a region: one-to-one, merge (several true rooms, one answer room), split (one true room, several answer rooms) or complex. A region is kept if its true and answer rooms overlap with IoU ≥ 0.5. Location decides which rooms correspond, so no graph matching is needed; the cost is polynomial.
+- **Connections.** Both graphs are merged region by region and compared as sets of region pairs, ignoring door vs. open as the official connection F1 does. A connection *inside* a region is judged by its kind:
+  - an open connection between two true rooms drawn as one is excused, since there's no wall to draw;
+  - a door hidden inside a merge counts as missed;
+  - a door the answer adds inside one true room counts as extra.
+
+  So an answer that draws the whole flat as one room doesn't score well (tested in `tests/test_regions.py`).
+- **Rooms.** A true room is credited when it's matched one-to-one or officially, or when it lies in an **open-plan** region. A region is open-plan when its merged true rooms are joined only by open connections, or when the answer joins its split pieces only by open connections. In a merge that also takes in a room behind a door, the open-plan part still counts if the answer room alone covers it with IoU ≥ 0.5.
+- **Baseline.** The same pair-set comparison on the official one-to-one matching. The gap between the two is the credit from merges and splits alone.
+
+**Results, test set (held out):**
+
+| Metric | Trained: official | Trained: region grade | Untrained (format repaired): official | Untrained: region grade |
+|---|---|---|---|---|
+| Rooms (F1) | 0.85 | 0.90 | 0.07 | 0.10 |
+| Room type correct | 78% | 77% | 29% | 30% |
+| Connections (F1) | 0.66 | 0.80 | 0.008 | 0.05 |
+| Connections (F1), one-to-one rooms as pairs (baseline) | 0.66 | | 0.009 | |
+
+- **Trained model, connections:** F1 rises from 0.66 to 0.80 (+0.14, 95% CI [+0.11, +0.18]). It's better on 87 of 150 images, the same on 63, worse on 0 (Wilcoxon, p < 0.001).
+- **Trained model, rooms:** F1 rises from 0.85 to 0.90.
+- **Trained model's regions:**
+  - 1,322 one-to-one;
+  - 87 merges (56 open-plan), covering 192 true rooms;
+  - 39 splits (23 open);
+  - 11 complex.
+
+  Inside merges, 86 open connections were excused and 28 hidden doors counted as missed.
+- **Gain by plan type:** small plans gain most (small clean +0.18); medium original plans gain least (+0.10).
+- **Room types drop slightly** (78% → 77%). A merged room carries one type, so the other rooms in it are usually typed wrong.
+- **The untrained model gains little** (0.009 → 0.05 connection F1):
+  - its merged regions hide 193 true doors;
+  - only 7 of its 85 merged or tangled regions are open-plan.
+
+  So 112 of 1,824 true rooms are credited, against 79 matched officially. The grade rewards drawing open-plan spaces as one room, not coarse answers.
+- **Validation (not held out):** the same picture. Trained connection F1 goes 0.68 → 0.81, rooms 0.87 → 0.91.
+
+**Worked example (test image 7).** The answer drew the open-plan living room, kitchen and hall (three true rooms joined by open connections) as one room, but also took in the bedroom behind a door.
+- **Officially:** the big room matches only one true room, so connection F1 is 0.17.
+- **Region grade:** the outdoor area, the bathroom and the sauna behind it keep their connections, and the bedroom's hidden door counts as one miss. Connection F1 is 0.89, and 6 of 7 rooms are credited (all but the bedroom).
+
 ### Cut-off answers
 
 Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (large, clean, 28 rooms) and 130 (large, clean, 34 rooms).
@@ -334,7 +380,8 @@ All under `runs/`, which is kept out of git.
   - `pred_*/`: predicted graphs as JSON and buildLang.
 - **Untrained model:** `runs/val/*_gpu4b_base.*` and `runs/test/*_gpu4b_base.*`, plus the format-repaired re-grades `*_gpu4b_base_lenient.*` in both. Raw 3080 output: `runs/gpu_4b/preds/val_base.csv`, `test_base.csv`.
 - **Regrade:** `python scripts/run_benchmark.py grade --out runs/test --model gpu4b_best`.
+- **Region grade:** `runs/<split>/regions_<model>.csv` (per image) and `reports/regions_<split>.json` (means, totals, paired tests), from `python scripts/grade_regions.py`.
 - **Room-shape statistics:** `runs/test/shapes_<model>.csv` (one row per true room; rebuilt automatically by the HTML generator).
-- **Rebuild the pages:** `python scripts/compare_models.py --split val && python scripts/compare_models.py --split test && python scripts/make_results_html.py && python scripts/make_inspector_html.py`.
+- **Rebuild the pages:** `python scripts/compare_models.py --split val && python scripts/compare_models.py --split test && python scripts/grade_regions.py && python scripts/make_results_html.py && python scripts/make_inspector_html.py`.
 
 Data: CubiCasa5K (Kalervo et al., 2019), CC BY-NC 4.0, research use only.

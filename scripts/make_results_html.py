@@ -404,6 +404,27 @@ def hbars_multi(rows, series, values, fmt_v=lambda v: f"{100 * v:.0f}%", label_w
     return "".join(h) + "</div>"
 
 
+def dumbbell(rows, left_name, right_name, left_col="var(--text-secondary)", right_col="var(--series-1)"):
+    """rows: [(label, left value, right value)] in 0..1 on one shared axis; a line joins the two dots."""
+    W, pad_l, row_h, pad_t = 700, 150, 26, 22
+    H = pad_t + row_h * len(rows) + 24
+    X = lambda v: pad_l + (W - pad_l - 50) * v
+    out = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="{esc(left_name)} vs {esc(right_name)}">']
+    for t in (0, 0.25, 0.5, 0.75, 1.0):
+        out.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="{pad_t - 6}" y2="{H - 22}" class="grid"/>'
+                   f'<text x="{X(t):.1f}" y="{H - 8}" class="axis" text-anchor="middle">{t:.2f}</text>')
+    for i, (lab, a, b) in enumerate(rows):
+        y = pad_t + row_h * i + row_h / 2
+        out.append(f'<text x="{pad_l - 10}" y="{y + 4:.1f}" class="lab" text-anchor="end">{esc(lab)}</text>'
+                   f'<line x1="{X(a):.1f}" x2="{X(b):.1f}" y1="{y:.1f}" y2="{y:.1f}" stroke="var(--grid)" stroke-width="3"/>'
+                   f'<circle cx="{X(a):.1f}" cy="{y:.1f}" r="5" fill="{left_col}" stroke="var(--surface-1)" stroke-width="2" '
+                   f'data-tip="{esc(lab)}: {esc(left_name)} {a:.2f}"/>'
+                   f'<circle cx="{X(b):.1f}" cy="{y:.1f}" r="5" fill="{right_col}" stroke="var(--surface-1)" stroke-width="2" '
+                   f'data-tip="{esc(lab)}: {esc(right_name)} {b:.2f}"/>'
+                   f'<text x="{X(max(a, b)) + 10:.1f}" y="{y + 4:.1f}" class="axis">+{b - a:.2f}</text>')
+    return "".join(out) + "</svg>"
+
+
 def metric_table(rows, cols, head):
     """rows: [(label, {metric: value})]."""
     h = "<table><thead><tr><th>" + esc(head) + "</th>" + "".join(f"<th>{esc(c)}</th>" for c, _ in rows) + "</tr></thead><tbody>"
@@ -786,6 +807,7 @@ are real mistakes; most of them involve a space the annotators left untyped (“
 {chart_c}
 <details><summary>Most common merged pairs</summary><table><thead><tr><th>True room types</th><th>Ground-truth connection</th><th>Pairs</th></tr></thead>
 <tbody>{tab_c}</tbody></table></details>
+{regions_block(slug, base)}
 <h3>Small rooms are found less often</h3>
 <p>True rooms in fifths by size (share of the plan's room area). The smallest fifth (closets, WCs, small balconies) is found far less often
 ({100 * qt.found.iloc[0]:.0f}%, against {100 * qt.found.iloc[-1]:.0f}% for the largest), and larger rooms also fit more closely
@@ -808,6 +830,76 @@ four corners in the ground truth (against {100 * close_complex:.0f}% of closer r
 {100 * tail_diff:.0f}% of them (against {100 * close_diff:.0f}%), so the error is more often a simplified shape than a shifted one.</p>
 {chart_f}
 </section>"""
+
+
+def regions_block(slug, base):
+    """Region grade (credit for merged / split rooms) on the test set, from scripts/grade_regions.py."""
+    jp = os.path.join(ROOT, "reports", "regions_test.json")
+    cp = os.path.join(ROOT, "runs", "test", f"regions_{slug}.csv")
+    if not (os.path.exists(jp) and os.path.exists(cp)):
+        return ""
+    R = json.load(open(jp))
+    a = R["models"][slug]
+    lslug = f"{base}_lenient" if base else None
+    b = R["models"].get(lslug)
+    df = pd.read_csv(cp)
+    ma, ta, rec = a["means"], a["totals"], a["recovered"]
+    rows = [("Rooms (F1)", "room_f1", "region_f1", None), ("Room type correct", "type_acc", "region_type_acc", "type_acc"),
+            ("Connections (F1)", "edge_f1", "region_edge_f1", None)]
+    head = "<tr><th>Metric</th><th>Trained: official</th><th>Trained: region grade</th>" + (
+        "<th>Untrained (format repaired): official</th><th>Untrained: region grade</th>" if b else "") + "</tr>"
+    body = ""
+    for name, o, r, f in rows:
+        body += (f"<tr><td>{name}</td><td class='num'>{fmt(ma[o], f or '')}</td><td class='num'>{fmt(ma[r], f or '')}</td>" +
+                 (f"<td class='num'>{fmt(b['means'][o], f or '')}</td><td class='num'>{fmt(b['means'][r], f or '')}</td>" if b else "") + "</tr>")
+    body += (f"<tr><td>Connections (F1), one-to-one rooms, counted as pairs <span class='n'>(baseline for the region grade)</span></td>"
+             f"<td class='num' colspan='2'>{fmt(ma['edge_f1_set'])}</td>" + (f"<td class='num' colspan='2'>{fmt(b['means']['edge_f1_set'])}</td>" if b else "") + "</tr>")
+    strata = []
+    for (dif, sty), g in df.groupby(["difficulty", "render_style"]):
+        strata.append((f"{dif}, {sty}", float(g.edge_f1_set.mean()), float(g.region_edge_f1.mean())))
+    order = {"small": 0, "medium": 1, "large": 2}
+    strata.sort(key=lambda r: (order[r[0].split(",")[0]], r[0]))
+    strata.append(("all test images", float(df.edge_f1_set.mean()), float(df.region_edge_f1.mean())))
+    chart = dumbbell(strata, "one-to-one", "region grade")
+    big = max(strata[:-1], key=lambda r: r[2] - r[1])
+    small_ = min(strata[:-1], key=lambda r: r[2] - r[1])
+    e, rr = rec["edge"], rec["rooms"]
+    unt = ""
+    if b:
+        tb = b["totals"]
+        unt = (f"<p>The untrained model gains little ({fmt(b['means']['edge_f1_set'])} → {fmt(b['means']['region_edge_f1'])} connection F1): its merged "
+               f"regions hide {tb['n_internal_door']} true doors, which count as missed, and only {tb['n_merge_open'] + tb['n_complex_open']} of its {tb['n_merge'] + tb['n_complex']} merged "
+               f"or tangled regions are open-plan, so they earn no room credit ({tb['n_gt_credited']} of {tb['n_gt_rooms']:,} true rooms credited, "
+               f"against {tb['n_gt_matched']} matched officially).</p>")
+    return f"""<h3>Credit for alternative representations (region grade)</h3>
+<p>The official grade pairs rooms one-to-one, so when two true rooms are drawn as one, one of them goes unmatched and every connection touching
+it is lost, including those of correctly drawn rooms branching off it. The <strong>region grade</strong> groups rooms by location instead
+and compares the graphs at that level. It adds to the official grade; it doesn't replace it.</p>
+<ul>
+<li><strong>Grouping:</strong> a true room and an answer room are linked when one covers at least {int(100 * R['cover'])}% of the other (or the official
+matching paired them); each linked group is a region (one-to-one, merge, split, or complex), kept if its true and answer rooms overlap with IoU ≥ {R['region_iou']}.
+Room location decides correspondence, so no graph matching is needed.</li>
+<li><strong>Connections:</strong> both graphs are merged region by region and compared as region pairs. A connection inside a region is judged by kind:
+an <em>open</em> connection between two true rooms drawn as one is excused (there is no wall to draw); a <em>door</em> hidden inside a merge counts as missed,
+and a door the answer adds inside one true room counts as extra. So drawing the whole flat as one room doesn't pay.</li>
+<li><strong>Rooms:</strong> credited when matched one-to-one or officially, or when they lie in an <em>open-plan</em> region (the merged true rooms are joined only by open
+connections, or the answer joins its split pieces only by open connections). In a merge that also takes in a room behind a door, the open-plan part still counts if the
+answer room alone covers it with IoU ≥ {R['region_iou']}.</li>
+</ul>
+<table><thead>{head}</thead><tbody>{body}</tbody></table>
+<p>On the {len(df)} test images the trained model's connection F1 rises from {fmt(e['mean_x'])} to {fmt(e['mean_y'])}
+({e['diff']:+.2f} [{e['ci'][0]:+.2f}, {e['ci'][1]:+.2f}]; better on {e['better']} images, the same on {e['same']}, worse on {e['worse']}; Wilcoxon p &lt; 0.001)
+and room F1 from {fmt(rr['mean_x'])} to {fmt(rr['mean_y'])}. Its regions: {ta['n_one_to_one']:,} one-to-one, {ta['n_merge']} merges
+({ta['n_merge_open']} open-plan) covering {ta['n_gt_in_merge']} true rooms, {ta['n_split']} splits ({ta['n_split_open']} open) and {ta['n_complex']} complex.
+Inside merged regions, {ta['n_internal_open']} open connections were excused and {ta['n_internal_door']} hidden doors counted as missed.
+Room types drop slightly ({fmt(ma['type_acc'], 'type_acc')} → {fmt(ma['region_type_acc'], 'type_acc')}): a merged room carries one type, so the other rooms in
+it are usually typed wrong.</p>
+{unt}
+<div class="legend"><span><i style="background:var(--text-secondary)"></i>connections F1, one-to-one rooms</span><span><i style="background:var(--series-1)"></i>region grade</span></div>
+{chart}
+<p class="note">Trained model, test set. The one-to-one baseline counts connections as region pairs like the region grade (it differs slightly from the official
+connection F1, which counts each door of a multi-door pair), so the gap is the credit from merges and splits alone. Largest gain:
+{big[0]} (+{big[2] - big[1]:.2f}); smallest: {small_[0]} (+{small_[2] - small_[1]:.2f}).</p>"""
 
 
 def load_compare(slug, base, split="val"):

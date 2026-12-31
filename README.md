@@ -134,6 +134,29 @@ python scripts/check_sft.py runs/train/sft.jsonl
 
 **Checking the parser on real data:** `python -m floorgraph.viz <sample folder> overlay.png`.
 
+## Grading targets and approaches
+
+**What is graded,** for each plan:
+1. **Rooms:** polygons, found and placed.
+2. **Room types,** with the model's `type_confidence`.
+3. **Connections:** which rooms connect, to each other and to the outside, and whether each is a door or open.
+4. **Sides:** the compass direction of the side each connection is on, and the clockwise order of neighbours around each room.
+
+**Four ways of grading,** each answering a different question:
+
+| Grade | Question | How | Where |
+|---|---|---|---|
+| **Official (strict)** | Did the model produce the graph, as written? | Answers are parsed as written; rooms are matched one-to-one by polygon IoU (Hungarian, IoU ≥ 0.5), and everything else is scored through that matching. Cut-off answers score zero. | `grader.py`; `run_benchmark.py grade` |
+| **Format repaired** | Did it understand the plan, whatever the output format? | Two mechanical fixes before the official grade: a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points. Used as a sensitivity check for models that weren't trained on the format. | `scripts/compare_models.py` |
+| **Region grade** | Is a different but reasonable representation of the space (two rooms drawn as one, or one as two) right apart from that? | Rooms are grouped by location: a true and an answer room are linked when one covers ≥ 60% of the other. The two graphs are then merged group by group and compared as pairs. Connections of correctly drawn neighbours keep their credit. Open connections hidden inside a merge are excused; doors hidden inside one count as missed. Rooms in open-plan merges and splits are credited. No graph matching is needed. | `src/floorgraph/regions.py`; `scripts/grade_regions.py` |
+| **Shape diagnostics** | Where are rooms drawn, and how do the misses fail? | For every true room: its best overlap with any answer room, the wall distance of found rooms, and what happened to missed rooms (merged, split, too large, too small, misplaced, missing, cut off). | `scripts/shape_stats.py` |
+
+**Model comparisons** are paired by image:
+- **Tests:** Wilcoxon signed-rank, or exact McNemar for yes/no outcomes, with Holm correction across metrics.
+- **Confidence intervals:** a bootstrap of the mean difference that resamples plans, because each plan appears in both drawing styles.
+
+Only the test split is held out. The validation split chose the fine-tuned model's checkpoint, so its results are reported separately and marked "not held out".
+
 ## Metrics (`grader.py`)
 
 Rooms are matched to ground truth by polygon IoU (Hungarian matching, IoU ≥ 0.5), so room names don't matter. All other metrics are computed through that matching.
@@ -154,7 +177,7 @@ A connection only needs to be listed by one of the two rooms it joins to count. 
 
 ## Status
 
-- **Tests:** `pytest tests` (53 tests, including regressions built from real CubiCasa5K annotations in `tests/test_real_regressions.py`).
+- **Tests:** `pytest tests` (88 tests, including regressions built from real CubiCasa5K annotations in `tests/test_real_regressions.py`).
   - On 40 random synthetic layouts (including two-storey ones), the parser recovers exactly the connectivity each layout was built with.
   - A hand-built plan checks side order, directions and buildLang text.
   - The grader scores 1.0 for perfect answers and isn't affected by renaming rooms. It catches reversed order, and its scores fall as the oracle's noise goes up.
