@@ -78,8 +78,9 @@ def main():
     for f in sorted(os.listdir(os.path.join(ROOT, "reports"))):
         if f.startswith("compare_") and f.endswith(".json"):
             c = json.load(open(os.path.join(ROOT, "reports", f)))
-            fmt_by_id[c["b"]] = {int(k): v for k, v in c.get("format_b_by_id", {}).items()}
-            fmt_by_id[c["b"] + "_lenient"] = fmt_by_id[c["b"]]
+            sp = c.get("split", "val")
+            fmt_by_id[(sp, c["b"])] = {int(k): v for k, v in c.get("format_b_by_id", {}).items()}
+            fmt_by_id[(sp, c["b"] + "_lenient")] = fmt_by_id[(sp, c["b"])]
     records = []
     for split in ("val", "test"):
         items = pd.read_csv(os.path.join(ROOT, "runs", split, "items.csv")).drop_duplicates("img_index").set_index("img_index")
@@ -154,7 +155,7 @@ def main():
                     "raw": raw, "bl": open(bl_p).read() if os.path.exists(bl_p) else "",
                     "finish": None if out is None else clean(out.get("finish_reason")),
                     "tokens": None if out is None else clean(out.get("generation_tokens")),
-                    "fmt": fmt_by_id.get(slug, {}).get(int(idx)) if split == "val" else None,
+                    "fmt": fmt_by_id.get((split, slug), {}).get(int(idx)),
                     "repaired": slug.endswith("_lenient"),
                 }
             records.append(rec)

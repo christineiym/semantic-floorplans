@@ -19,6 +19,7 @@ import math
 import os
 from collections import Counter
 
+import numpy as np
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from shapely.geometry import Polygon
@@ -37,7 +38,7 @@ METRICS = [("room_f1", "Rooms found (F1)"), ("room_miou", "Room shape overlap (m
            ("order_acc", "Neighbour order correct"), ("parse_ok", "Valid JSON answer"),
            ("cut_off", "Cut off (scored 0)")]
 
-# Examples: (split, img_index, heading, explanation). Validation examples get a baseline panel.
+# Examples: (split, img_index, heading, explanation). Each gets an untrained-model panel once that split is graded.
 EXAMPLES = [
     ("val", 28, "A typical good answer",
      "A medium plan in the original style. Every room is found, every type is right and nearly every "
@@ -491,12 +492,22 @@ def summary_rows(split, slug):
     return pd.read_csv(p)
 
 
-def results_section(slug):
+def results_section(slug, base=None):
     sv, stt = summary_rows("val", slug), summary_rows("test", slug)
     allv = sv[(sv.difficulty == "all")].iloc[0].to_dict()
     allt = stt[(stt.difficulty == "all")].iloc[0].to_dict()
-    tbl = metric_table([("Validation (60, not held out)", allv), ("Test (150, held out)", allt)], METRICS,
-                       "Metric (trained model)") + HELD_NOTE
+    cols = [("Trained", allt)]
+    bt = summary_rows("test", base) if base else None
+    if bt is not None:
+        cols = [("Untrained", bt[bt.difficulty == "all"].iloc[0].to_dict())] + cols
+    tbl = ('<h3>Held-out scores only (test set, 150 images)</h3>'
+           '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote.</p>'
+           + metric_table(cols, METRICS, "Metric (test, held out)") +
+           ('<p class="note">The untrained model\'s type, door/open and direction scores come only from the few rooms and connections it matched '
+            '(see section 4), so they are not comparable to the trained model\'s.</p>' if bt is not None else '') +
+           '<details><summary>Trained model on the validation images too (not held out)</summary>'
+           + metric_table([("Validation (60, not held out*)", allv), ("Test (150, held out)", allt)], METRICS,
+                          "Metric (trained model)") + HELD_NOTE + '</details>')
     charts = []
     for m, name in (("room_f1", "Rooms found (F1)"), ("type_acc", "Room type correct"), ("edge_f1", "Connections (F1)")):
         vals = {(r.difficulty, r.render_style): getattr(r, m) for r in stt.itertuples() if r.difficulty != "all"}
@@ -532,7 +543,7 @@ def results_section(slug):
     confusions = ", ".join(f"{g} → {p} ({n})" for (g, p), n in top.items())
     return f"""<section id="results"><h2>3. Results (trained model)</h2>
 <p>Rooms are matched to ground truth by polygon overlap (IoU ≥ 0.5); everything else is scored through that matching.
-Answers that never finished count as empty. Test scores are close to validation, so the model generalises to unseen plans.</p>
+Answers that never finished count as empty. Test scores are close to validation, so the model holds up on plans that played no part in training.</p>
 {tbl}
 <h3>By plan size and style (test set)</h3>
 <div class="legend"><span><i style="background:var(--series-1)"></i>original</span><span><i style="background:var(--series-2)"></i>clean</span></div>
@@ -548,8 +559,8 @@ It does not say when it is guessing. Most common clean-style mistakes: {esc(conf
 </section>"""
 
 
-def load_compare(slug, base):
-    p = os.path.join(ROOT, "reports", f"compare_{slug}_vs_{base}.json")
+def load_compare(slug, base, split="val"):
+    p = os.path.join(ROOT, "reports", f"compare_{slug}_vs_{base}_{split}.json")
     return json.load(open(p)) if os.path.exists(p) else None
 
 
@@ -589,86 +600,133 @@ held out for the trained model; the 150 test images are, and were used for nothi
 PCT_METRICS = {"parse_ok", "type_acc", "edge_kind_acc", "dir_acc", "order_acc"}
 
 
-def base_section(slug, base):
-    cmp_ = load_compare(slug, base) if base else None
-    if cmp_ is None:
-        return """<section id="baseline"><h2>4. Before vs. after training</h2>
-<div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B is running on the 60 validation images
-(<code>./predict.sh base</code> on the 3080). When it finishes, copy <code>preds/val_base.csv</code> back and this
-section, plus a baseline panel in each validation example below, will be filled in.</div></section>"""
+def median_best_iou(split, slug):
+    """Median over true rooms of the best IoU any predicted room reaches with it (0 if no rooms)."""
+    from shapely.geometry import Polygon
+    from shapely.validation import make_valid
+
+    def polys(path):
+        out = []
+        for r in load_task(path).get("rooms", []):
+            try:
+                g = make_valid(Polygon(r["polygon"]))
+                if g.area > 0:
+                    out.append(g)
+            except Exception:
+                pass
+        return out
+    best = []
+    gdir = os.path.join(ROOT, "runs", split, "gt")
+    for f in sorted(os.listdir(gdir)):
+        if f.endswith(".json"):
+            pr = polys(os.path.join(ROOT, "runs", split, f"pred_{slug}", f))
+            for g in polys(os.path.join(gdir, f)):
+                best.append(max([g.intersection(q).area / g.union(q).area for q in pr], default=0.0))
+    return float(np.median(best)) if best else None
+
+
+SPLIT_NAME = {"test": "test", "val": "validation"}
+
+
+def compare_block(cmp_, base):
+    """Chart, paired tests, format breakdown and strata for one split's comparison."""
+    split = cmp_["split"]
     S, L = cmp_["strict"], cmp_["lenient"]
     byname = {r["metric"]: r for r in S["rows"]}
+    lname = {r["metric"]: r for r in L["rows"]}
     vals = {}
     keys = [("parse_ok", "Valid JSON"), ("room_f1", "Rooms F1"), ("type_acc", "Types*"), ("edge_f1", "Conn. F1")]
     for m, lab in keys:
-        vals[(lab, "untrained")] = byname[m]["mean_b"] if m != "type_acc" else byname[m]["mean_b"]
+        vals[(lab, "untrained")] = byname[m]["mean_b"]
         vals[(lab, "trained")] = byname[m]["mean_a"]
     chart = grouped_bars([lab for _, lab in keys], [("untrained", "var(--series-3)"), ("trained", "var(--series-1)")],
                          vals, fmtv=lambda v: f"{v:.1f}")
     fb = cmp_["format_b"]
+    nb = sum(fb.values())
     fmt_rows = "".join(f"<tr><td>{esc(k)}</td><td class='num'>{v}</td></tr>" for k, v in
                        sorted(fb.items(), key=lambda kv: -kv[1]))
-    pa, pb = S["pooled"]["a"], S["pooled"]["b"]
     pbl = L["pooled"]["b"]
+    n_cut_a = cmp_["format_a"].get("cut off", 0)
     strata = "".join(
         f"<tr><td>{s['difficulty']}</td><td>{s['style']}</td><td class='num'>{s['n']}</td>"
         f"<td class='num'>{fmt(s['parse_ok_b'], 'parse_ok')} → {fmt(s['parse_ok_a'], 'parse_ok')}</td>"
         f"<td class='num'>{fmt(s['room_f1_b'])} → {fmt(s['room_f1_a'])}</td>"
         f"<td class='num'>{fmt(s['edge_f1_b'])} → {fmt(s['edge_f1_a'])}</td></tr>"
         for s in sorted(S["strata"], key=lambda s: (["small", "medium", "large"].index(s["difficulty"]), s["style"])))
+    n_ok = fb.get("ok", 0)
+    return f"""<div class="legend"><span><i style="background:var(--series-3)"></i>untrained</span><span><i style="background:var(--series-1)"></i>trained</span></div>
+<div class="wide">{chart}</div>
+<p class="note">Means over all {S['n_images']} {SPLIT_NAME[split]} images; *room types are scored only on images where a room was matched
+({byname['type_acc']['n_b']} for the untrained model).</p>
+<h3>Paired comparison, {SPLIT_NAME[split]} set (official, strict grading)</h3>
+{compare_table(S['rows'], fmt)}
+<h3>How much is just formatting? ({SPLIT_NAME[split]})</h3>
+<p>Only {n_ok} of {nb} untrained answers were well-formed; the rest failed on format or never finished:</p>
+<table><thead><tr><th>Untrained answer format</th><th>Images</th></tr></thead><tbody>{fmt_rows}</tbody></table>
+<p>Re-grading after repairing the two fixable mistakes (wrapping a bare list as <code>{{"rooms": [...]}}</code>, pairing up flat
+coordinate lists) raises the untrained model to {fmt(lname['parse_ok']['mean_b'], 'parse_ok')} valid answers, but room F1 only from
+{fmt(byname['room_f1']['mean_b'])} to {fmt(lname['room_f1']['mean_b'])} ({pbl['matched']} of {pbl['gt_rooms']} rooms) and connection F1 to
+{fmt(lname['edge_f1']['mean_b'])}. The gap is about understanding the plan, not the output format.
+{"All trained answers were well-formed." if n_cut_a == 0 else f"All finished trained answers were well-formed ({n_cut_a} were cut off)."}</p>
+<details><summary>Paired comparison against the format-repaired untrained answers ({SPLIT_NAME[split]})</summary>{compare_table(L['rows'], fmt)}</details>
+<h3>By plan size and style, {SPLIT_NAME[split]} (untrained → trained)</h3>
+<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th><th>Connections F1</th></tr></thead><tbody>{strata}</tbody></table>"""
+
+
+def base_section(slug, base):
+    T = load_compare(slug, base, "test") if base else None
+    V = load_compare(slug, base, "val") if base else None
+    if T is None and V is None:
+        return """<section id="baseline"><h2>4. Before vs. after training</h2>
+<div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B has not been graded yet.</div></section>"""
+    main = T or V
+    S = main["strict"]
+    split = main["split"]
+    pa, pb = S["pooled"]["a"], S["pooled"]["b"]
+    med = median_best_iou(split, f"{base}_lenient")
+    med_txt = (f" Even after repairing its format, for half of the true rooms its closest room overlaps them by "
+               f"{100 * med:.0f}% or less.") if med is not None else ""
+    held = ('<span class="ho">held out</span> Neither model saw these images in training or used them to choose settings.'
+            if split == "test" else
+            '<span class="nh">not held out</span> These validation images chose the trained model\'s checkpoint.')
+    val_part = ""
+    if T is not None and V is not None:
+        val_part = f"""<details class="split"><summary>The same comparison on the 60 validation images (not held out for the trained model)</summary>
+{HELD_NOTE}{compare_block(V, base)}</details>"""
     return f"""<section id="baseline"><h2>4. Before vs. after training</h2>
 <p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
-{S['n_images']} validation images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
+{S['n_images']} {SPLIT_NAME[split]} images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
 cannot do the task and one that mostly can.</strong> The untrained model writes plausible-looking JSON with sensible room
-types, but it cannot place rooms: of {pb['gt_rooms']} true rooms it matches {pb['matched']} ({100 * pb['matched'] / pb['gt_rooms']:.1f}%), against
-{pa['matched']} ({100 * pa['matched'] / pa['gt_rooms']:.0f}%) after training, and none of its {pb['pred_edges']} connections match.
-For half of the true rooms, its closest room overlaps them by 6% or less.</p>
-<div class="legend"><span><i style="background:var(--series-3)"></i>untrained</span><span><i style="background:var(--series-1)"></i>trained</span></div>
-<div class="wide">{chart}</div>
-<p class="note">Means over all 60 images; *room types are scored only on images where a room was matched (11 for the untrained model).</p>
-<p class="note"><span class="nh">not held out</span> This comparison uses the validation images, whose loss chose the trained
-model's checkpoint; the untrained model was not run on the held-out test set yet. See the caveat below.</p>
-<h3>Paired comparison (official, strict grading)</h3>
-{compare_table(S['rows'], fmt)}
+types, but it cannot place rooms: of {pb['gt_rooms']:,} true rooms it matches {pb['matched']} ({100 * pb['matched'] / pb['gt_rooms']:.1f}%), against
+{pa['matched']:,} ({100 * pa['matched'] / pa['gt_rooms']:.0f}%) after training, and {pb['edge_tp']} of its {pb['pred_edges']:,} connections match.{med_txt}</p>
+<p class="note">{held}</p>
+{compare_block(main, base)}
 <details><summary>How the comparison is computed</summary>
 <ul>
 <li><strong>Paired:</strong> both models answered the same images, so each image gives one difference (trained minus untrained).</li>
 <li><strong>Test:</strong> Wilcoxon signed-rank on per-image scores (no normality assumption); exact McNemar test for the yes/no
-“valid JSON” outcome. Two-sided. p-values are Holm-corrected across the metrics in the table.</li>
-<li><strong>95% CI:</strong> bootstrap of the mean difference, {cmp_['bootstrap']:,} resamples, resampling <em>plans</em> rather than images,
+“valid JSON” outcome. Two-sided. p-values are Holm-corrected across the metrics in each table.</li>
+<li><strong>95% CI:</strong> bootstrap of the mean difference, {main['bootstrap']:,} resamples, resampling <em>plans</em> rather than images,
 because each plan appears twice (original and clean) and the two are not independent.</li>
 <li><strong>Effect size:</strong> matched-pairs rank-biserial correlation, from −1 (untrained always better) to +1 (trained always better).</li>
 <li><strong>Small n:</strong> shape overlap and room types exist only where a room was matched, so they are compared on the few images where
-both models matched one; read them as indicative. Direction, door/open and order need matched connections, which the untrained model never has.</li>
-<li><strong>Caveat:</strong> validation loss on these images picked the checkpoint. The lowest loss was at the final step, so the choice
-had no effect here, but strictly these are not held-out images for the trained model the way the test set is. The untrained model
-was only run on validation, so there is no test-set comparison.</li>
+both models matched one; read them as indicative. Direction, door/open and order need matched connections, which the untrained model almost never has.</li>
+<li><strong>Held out:</strong> the test images were used for nothing else, for either model. The validation images were not trained on,
+but their loss picked the trained model's checkpoint (the final step won, so the choice changed nothing); that comparison is shown separately below.</li>
 </ul></details>
-<h3>How much is just formatting?</h3>
-<p>Almost half of the untrained answers fail on format, not content:</p>
-<table><thead><tr><th>Untrained answer format</th><th>Images</th></tr></thead><tbody>{fmt_rows}</tbody></table>
-<p>Re-grading after repairing the two fixable mistakes (wrapping a bare list as <code>{{"rooms": [...]}}</code>, pairing up flat
-coordinate lists) raises the untrained model to {fmt(L['rows'][0]['mean_b'], 'parse_ok')} valid answers, but room F1 only from
-{fmt(byname['room_f1']['mean_b'])} to {fmt(L['rows'][3]['mean_b'])} ({pbl['matched']} of {pbl['gt_rooms']} rooms) and connection F1 to
-{fmt(L['rows'][6]['mean_b'])}. The gap is about understanding the plan, not the output format. All trained answers were well-formed.</p>
-<details><summary>Paired comparison against the format-repaired untrained answers</summary>{compare_table(L['rows'], fmt)}</details>
-<h3>By plan size and style (untrained → trained)</h3>
-<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th><th>Connections F1</th></tr></thead><tbody>{strata}</tbody></table>
+{val_part}
 </section>"""
 
 
 def examples_section(slug, base):
     rooms = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"rooms_{slug}.csv")) for s in ("val", "test")}
     graded = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"graded_{slug}.csv")) for s in ("val", "test")}
-    have_base = base and os.path.exists(os.path.join(ROOT, "runs", "val", f"rooms_{base}.csv"))
-    if have_base:
-        rooms_b = pd.read_csv(os.path.join(ROOT, "runs", "val", f"rooms_{base}.csv"))
-        graded_b = pd.read_csv(os.path.join(ROOT, "runs", "val", f"graded_{base}.csv"))
-    cmp_ = load_compare(slug, base) if base else None
-    have_len = have_base and os.path.exists(os.path.join(ROOT, "runs", "val", f"rooms_{base}_lenient.csv"))
-    if have_len:
-        rooms_bl = pd.read_csv(os.path.join(ROOT, "runs", "val", f"rooms_{base}_lenient.csv"))
-        graded_bl = pd.read_csv(os.path.join(ROOT, "runs", "val", f"graded_{base}_lenient.csv"))
+    def opt(split, kind, s_):
+        p = os.path.join(ROOT, "runs", split, f"{kind}_{s_}.csv")
+        return pd.read_csv(p) if base and os.path.exists(p) else None
+    B = {sp: dict(rooms=opt(sp, "rooms", base), graded=opt(sp, "graded", base), rooms_l=opt(sp, "rooms", f"{base}_lenient"),
+                  graded_l=opt(sp, "graded", f"{base}_lenient"), cmp=load_compare(slug, base, sp) if base else None)
+         for sp in ("val", "test")}
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
@@ -692,15 +750,17 @@ def examples_section(slug, base):
         panels = [(fn_g, "Ground truth"),
                   (fn_p, "Trained model's answer (cut off: nothing to draw)" if cut_now else "Trained model's answer")]
         mrow = [("Trained", g)]
-        if split == "val" and have_base:
-            gb_row = graded_b.set_index("img_index").loc[idx]
-            cat = (cmp_ or {}).get("format_b_by_id", {}).get(str(idx), "ok")
-            if have_len and gb_row["n_pred_rooms"] == 0 and cat not in ("ok", "cut off"):
-                _, fn_b, _ = example_figures(split, idx, f"{base}_lenient", "base", rooms_bl)
+        bs = B[split]
+        have_base = bs["graded"] is not None
+        if have_base:
+            gb_row = bs["graded"].set_index("img_index").loc[idx]
+            cat = (bs["cmp"] or {}).get("format_b_by_id", {}).get(str(idx), "ok")
+            if bs["graded_l"] is not None and gb_row["n_pred_rooms"] == 0 and cat not in ("ok", "cut off"):
+                _, fn_b, _ = example_figures(split, idx, f"{base}_lenient", "base", bs["rooms_l"])
                 cap = f"Untrained model's answer, format repaired for display (strict grade: no usable answer: {cat})"
-                mrow.insert(0, ("Untrained (format repaired)", graded_bl.set_index("img_index").loc[idx]))
+                mrow.insert(0, ("Untrained (format repaired)", bs["graded_l"].set_index("img_index").loc[idx]))
             else:
-                _, fn_b, _ = example_figures(split, idx, base, "base", rooms_b)
+                _, fn_b, _ = example_figures(split, idx, base, "base", bs["rooms"])
                 cap = "Untrained model's answer" + (f" ({cat})" if cat != "ok" else "")
             panels.append((fn_b, cap))
             mrow.insert(0, ("Untrained", gb_row))
@@ -711,7 +771,7 @@ def examples_section(slug, base):
         panels.insert(0, (img_fn, "Input image"))
         figs = "".join(f'<figure><a href="{IMG_REL}/{f}"><img src="{IMG_REL}/{f}" alt="{esc(c)}"></a><figcaption>{esc(c)}</figcaption></figure>'
                        for f, c in panels)
-        if split == "val" and not have_base:
+        if not have_base:
             figs += '<figure class="placeholder"><div>Untrained model\'s answer<br><em>pending</em></div></figure>'
         cols = [("room_f1", "rooms F1"), ("room_miou", "shape IoU"), ("type_acc", "types"), ("edge_f1", "connections F1"),
                 ("dir_acc", "directions")]
@@ -738,8 +798,8 @@ def examples_section(slug, base):
             answer = (f"<details><summary>Trained model's answer as buildLang ({int(raw.generation_tokens):,} tokens generated)</summary>"
                       f"<pre>{esc(bl_p)}</pre></details>"
                       f"<details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{esc(resp)}</pre></details>")
-        if split == "val" and have_base:
-            ob = pd.read_csv(os.path.join(ROOT, "runs", "val", f"out_{base}.csv")).set_index("id").loc[idx]
+        if have_base:
+            ob = pd.read_csv(os.path.join(ROOT, "runs", split, f"out_{base}.csv")).set_index("id").loc[idx]
             answer += (f"<details><summary>Untrained model's raw answer ({int(ob.generation_tokens):,} tokens)</summary>"
                        f"<pre class='raw'>{esc(ob.raw_response)}</pre></details>")
         answer += f"<details><summary>Ground truth as buildLang</summary><pre>{esc(bl_gt)}</pre></details>"
@@ -813,14 +873,17 @@ def main():
     st = summary_rows("test", a.slug)
     av, at = sv[sv.difficulty == "all"].iloc[0], st[st.difficulty == "all"].iloc[0]
     have_base = summary_rows("val", a.base) is not None
-    cmp_ = load_compare(a.slug, a.base)
+    cmp_ = load_compare(a.slug, a.base, "test") or load_compare(a.slug, a.base, "val")
     if cmp_:
         pb = cmp_["strict"]["pooled"]["b"]
         rf = {r["metric"]: r for r in cmp_["strict"]["rows"]}
-        base_line = (f"<br><strong>Before training</strong> (validation images, not held out for the trained model), the same model found {100 * pb['matched'] / pb['gt_rooms']:.1f}% of validation rooms "
-                     f"(room F1 {rf['room_f1']['mean_b']:.2f} vs. {rf['room_f1']['mean_a']:.2f} after; connection F1 {rf['edge_f1']['mean_b']:.2f} vs. "
+        n = cmp_["strict"]["n_images"]
+        where = "the same held-out test images" if cmp_["split"] == "test" else "validation images, not held out for the trained model"
+        base_line = (f"<br><strong>Before training</strong> ({where}), the same model found {100 * pb['matched'] / pb['gt_rooms']:.1f}% of rooms "
+                     f"(room F1 {rf['room_f1']['mean_b']:.2f} vs. {rf['room_f1']['mean_a']:.2f} after; connection F1 {rf['edge_f1']['mean_b']:.3f} vs. "
                      f"{rf['edge_f1']['mean_a']:.2f}), and only {100 * rf['parse_ok']['mean_b']:.0f}% of its answers were in the required format. "
-                     f"The trained model was better on all 60 images (paired Wilcoxon, p &lt; 0.001).")
+                     f"The trained model found more rooms on {rf['room_f1']['wins']} of {n} images and fewer on none "
+                     f"({rf['room_f1']['ties']} ties; paired Wilcoxon, p &lt; 0.001).")
     else:
         base_line = "Baseline (untrained model) results are pending."
     summary = f"""<div class="summary"><strong>In short.</strong> A Qwen3.5-4B vision-language model, fine-tuned for one epoch on
@@ -829,7 +892,7 @@ def main():
 and recovers {100 * at.edge_f1:.0f}% of connections (F1 {at.edge_f1:.2f}). Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), results_section(a.slug), base_section(a.slug, a.base),
+    body = "\n".join([dataset_section(), training_section(), results_section(a.slug, a.base), base_section(a.slug, a.base),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>

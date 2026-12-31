@@ -1,13 +1,14 @@
 """Compare two graded models on the same images: paired tests, bootstrap intervals, failure types.
 
     python scripts/compare_models.py                     # trained (gpu4b_best) vs. untrained (gpu4b_base) on val
+    python scripts/compare_models.py --split test        # the same on the held-out test set
 
 Also writes a "lenient" re-grade of the second model, which repairs two format mistakes before grading
 (a bare list of rooms instead of {"rooms": [...]}, and polygons written as flat number lists), to show
 how much of its score is lost to format alone. The strict grade stays the official one.
 
-Outputs: reports/compare_<a>_vs_<b>.json (read by make_results_html.py and make_inspector_html.py)
-and runs/val/out_<b>_lenient.csv plus its graded files.
+Outputs: reports/compare_<a>_vs_<b>_<split>.json (read by make_results_html.py and make_inspector_html.py)
+and runs/<split>/out_<b>_lenient.csv plus its graded files.
 """
 from __future__ import annotations
 
@@ -193,7 +194,7 @@ def main():
            "format_b": pd.Series([c["category"] for c in cats]).value_counts().to_dict(),
            "format_a": pd.Series(cats_a).value_counts().to_dict(),
            "format_b_by_id": {c["id"]: c["category"] for c in cats}}
-    path = os.path.join(ROOT, "reports", f"compare_{a.a}_vs_{a.b}.json")
+    path = os.path.join(ROOT, "reports", f"compare_{a.a}_vs_{a.b}_{a.split}.json")
     with open(path, "w") as fh:
         json.dump(res, fh, indent=1)
     print(f"wrote {path}")
