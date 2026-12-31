@@ -50,7 +50,7 @@ code{font-size:13px}
 85% of rooms (F1 0.85) with 90% mean shape overlap, types 78% correctly,
 and recovers 66% of connections (F1 0.66). Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
-and 3 answers that looped until cut off. Baseline (untrained model) results are pending.</div>
+and 3 answers that looped until cut off. <br><strong>Before training</strong>, the same model found 1.6% of validation rooms (room F1 0.03 vs. 0.87 after; connection F1 0.00 vs. 0.67), and only 53% of its answers were in the required format. The trained model was better on all 60 images (paired Wilcoxon, p &lt; 0.001).</div>
 <section id="data"><h2>1. The training data</h2>
 <p><strong>Source.</strong> CubiCasa5K (Kalervo et al., 2019; CC BY-NC 4.0, research use only): 5,000 Finnish real-estate floor plans, each a raster image plus an SVG annotation of every room, wall, door and window. Our parser turns each SVG into a floor graph: room polygons, their sides with compass directions, and the door or open connections between rooms. The model learns to write that graph as JSON from the image alone.</p>
 <div class="tiles"><div class="tile"><div class="big">4,158</div><div class="cap">CubiCasa5K training plans</div></div><div class="tile"><div class="big">41,450</div><div class="cap">training examples (plan × style × orientation)</div></div><div class="tile"><div class="big">10</div><div class="cap">rooms in the median plan (max 112)</div></div><div class="tile"><div class="big">1,207</div><div class="cap">answer tokens in the median example</div></div></div>
@@ -103,14 +103,47 @@ It does not say when it is guessing. Most common clean-style mistakes: room → 
 <table><thead><tr><th>Ground-truth type</th><th>Original: correct (n)</th><th>Clean: correct (n)</th></tr></thead><tbody><tr><td>outdoor</td><td class='num'>100% <span class='n'>(98)</span></td><td class='num'>95% <span class='n'>(74)</span></td></tr><tr><td>bedroom</td><td class='num'>98% <span class='n'>(95)</span></td><td class='num'>65% <span class='n'>(94)</span></td></tr><tr><td>bathroom</td><td class='num'>94% <span class='n'>(90)</span></td><td class='num'>65% <span class='n'>(95)</span></td></tr><tr><td>entry</td><td class='num'>94% <span class='n'>(65)</span></td><td class='num'>85% <span class='n'>(66)</span></td></tr><tr><td>room</td><td class='num'>65% <span class='n'>(55)</span></td><td class='num'>16% <span class='n'>(58)</span></td></tr><tr><td>living</td><td class='num'>94% <span class='n'>(52)</span></td><td class='num'>70% <span class='n'>(50)</span></td></tr><tr><td>storage</td><td class='num'>90% <span class='n'>(52)</span></td><td class='num'>54% <span class='n'>(48)</span></td></tr><tr><td>kitchen</td><td class='num'>90% <span class='n'>(48)</span></td><td class='num'>47% <span class='n'>(43)</span></td></tr><tr><td>utility</td><td class='num'>69% <span class='n'>(16)</span></td><td class='num'>28% <span class='n'>(18)</span></td></tr><tr><td>dining</td><td class='num'>67% <span class='n'>(9)</span></td><td class='num'>0% <span class='n'>(4)</span></td></tr><tr><td>garage</td><td class='num'>88% <span class='n'>(8)</span></td><td class='num'>40% <span class='n'>(5)</span></td></tr><tr><td>hallway</td><td class='num'>100% <span class='n'>(2)</span></td><td class='num'>0% <span class='n'>(2)</span></td></tr></tbody></table>
 </section>
 <section id="baseline"><h2>4. Before vs. after training</h2>
-<div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B is running on the 60 validation images
-(<code>./predict.sh base</code> on the 3080). When it finishes, copy <code>preds/val_base.csv</code> back and this
-section, plus a baseline panel in each validation example below, will be filled in.</div></section>
+<p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
+60 validation images (30 plans, each in both styles). <strong>Training made the difference between a model that
+cannot do the task and one that mostly can.</strong> The untrained model writes plausible-looking JSON with sensible room
+types, but it cannot place rooms: of 736 true rooms it matches 12 (1.6%), against
+613 (83%) after training, and none of its 496 connections match.
+For half of the true rooms, its closest room overlaps them by 6% or less.</p>
+<div class="legend"><span><i style="background:var(--series-3)"></i>untrained</span><span><i style="background:var(--series-1)"></i>trained</span></div>
+<div class="wide"><svg class="chart small" viewBox="0 -12 300 154" role="img"><line x1="30" x2="300" y1="120.0" y2="120.0" class="grid"/><text x="26" y="124.0" class="axis" text-anchor="end">0.0</text><line x1="30" x2="300" y1="60.0" y2="60.0" class="grid"/><text x="26" y="64.0" class="axis" text-anchor="end">0.5</text><line x1="30" x2="300" y1="0.0" y2="0.0" class="grid"/><text x="26" y="4.0" class="axis" text-anchor="end">1.0</text><path data-tip="Valid JSON, untrained: 0.5" d="M37.0,120 V60.0 q0,-4.0 4.0,-4.0 H57.8 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-3)"/><path data-tip="Valid JSON, trained: 1.0" d="M63.8,120 V4.0 q0,-4.0 4.0,-4.0 H84.5 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-1)"/><text x="63.8" y="135" class="axis" text-anchor="middle">Valid JSON</text><path data-tip="Rooms F1, untrained: 0.0" d="M104.5,120 V120.0 q0,-3.6 3.6,-3.6 H125.7 q3.6,0 3.6,3.6 V120 Z" fill="var(--series-3)"/><path data-tip="Rooms F1, trained: 0.9" d="M131.2,120 V19.3 q0,-4.0 4.0,-4.0 H152.0 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-1)"/><text x="131.2" y="135" class="axis" text-anchor="middle">Rooms F1</text><path data-tip="Types*, untrained: 0.5" d="M172.0,120 V69.5 q0,-4.0 4.0,-4.0 H192.8 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-3)"/><path data-tip="Types*, trained: 0.7" d="M198.8,120 V37.5 q0,-4.0 4.0,-4.0 H219.5 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-1)"/><text x="198.8" y="135" class="axis" text-anchor="middle">Types*</text><path data-tip="Conn. F1, untrained: 0.0" d="M239.5,120 V120.0 q0,-0.0 0.0,-0.0 H264.2 q0.0,0 0.0,0.0 V120 Z" fill="var(--series-3)"/><path data-tip="Conn. F1, trained: 0.7" d="M266.2,120 V43.3 q0,-4.0 4.0,-4.0 H287.0 q4.0,0 4.0,4.0 V120 Z" fill="var(--series-1)"/><text x="266.2" y="135" class="axis" text-anchor="middle">Conn. F1</text></svg></div>
+<p class="note">Means over all 60 images; *room types are scored only on images where a room was matched (11 for the untrained model).</p>
+<h3>Paired comparison (official, strict grading)</h3>
+<table><thead><tr><th>Metric</th><th>Untrained</th><th>Trained</th><th>Difference [95% CI]</th><th>Images better / same / worse</th><th>Test</th><th>p (Holm)</th><th>Effect (rank-biserial)</th></tr></thead><tbody><tr><td>Valid JSON answer</td><td class='num'>53%</td><td class='num'>100%</td><td class='num'>+47 pts [+35, +58]</td><td class='num'>28 / 32 / 0</td><td>exact McNemar</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room precision</td><td class='num'>0.06</td><td class='num'>0.91</td><td class='num'>+0.86 [+0.81, +0.90]</td><td class='num'>59 / 0 / 1</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room recall</td><td class='num'>0.03</td><td class='num'>0.84</td><td class='num'>+0.82 [+0.78, +0.86]</td><td class='num'>60 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Rooms found (F1)</td><td class='num'>0.03</td><td class='num'>0.87</td><td class='num'>+0.84 [+0.81, +0.87]</td><td class='num'>60 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room shape overlap (IoU) <span class='n'>(n=11)</span></td><td class='num'>0.59</td><td class='num'>0.90</td><td class='num'>+0.32 [+0.26, +0.36]</td><td class='num'>11 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>0.002</td><td class='num'>1.00</td></tr><tr><td>Room type correct <span class='n'>(n=11)</span></td><td class='num'>45%</td><td class='num'>88%</td><td class='num'>+42 pts [+12, +72]</td><td class='num'>6 / 4 / 1</td><td>Wilcoxon signed-rank</td><td class='num'>0.031</td><td class='num'>0.93</td></tr><tr><td>Connections (F1)</td><td class='num'>0.00</td><td class='num'>0.67</td><td class='num'>+0.67 [+0.60, +0.74]</td><td class='num'>59 / 1 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Door vs. open correct</td><td colspan='7' class='n'>not comparable: the untrained model has no matched connections to score</td></tr><tr><td>Side direction correct</td><td colspan='7' class='n'>not comparable: the untrained model has no matched connections to score</td></tr><tr><td>Neighbour order correct</td><td colspan='7' class='n'>not comparable: the untrained model has no matched connections to score</td></tr></tbody></table>
+<details><summary>How the comparison is computed</summary>
+<ul>
+<li><strong>Paired:</strong> both models answered the same images, so each image gives one difference (trained minus untrained).</li>
+<li><strong>Test:</strong> Wilcoxon signed-rank on per-image scores (no normality assumption); exact McNemar test for the yes/no
+“valid JSON” outcome. Two-sided. p-values are Holm-corrected across the metrics in the table.</li>
+<li><strong>95% CI:</strong> bootstrap of the mean difference, 10,000 resamples, resampling <em>plans</em> rather than images,
+because each plan appears twice (original and clean) and the two are not independent.</li>
+<li><strong>Effect size:</strong> matched-pairs rank-biserial correlation, from −1 (untrained always better) to +1 (trained always better).</li>
+<li><strong>Small n:</strong> shape overlap and room types exist only where a room was matched, so they are compared on the few images where
+both models matched one; read them as indicative. Direction, door/open and order need matched connections, which the untrained model never has.</li>
+<li><strong>Caveat:</strong> validation loss on these images picked the checkpoint. The lowest loss was at the final step, so the choice
+had no effect here, but strictly these are not held-out images for the trained model the way the test set is. The untrained model
+was only run on validation, so there is no test-set comparison.</li>
+</ul></details>
+<h3>How much is just formatting?</h3>
+<p>Almost half of the untrained answers fail on format, not content:</p>
+<table><thead><tr><th>Untrained answer format</th><th>Images</th></tr></thead><tbody><tr><td>ok</td><td class='num'>27</td></tr><tr><td>bare list of rooms (no {&quot;rooms&quot;: ...} wrapper)</td><td class='num'>22</td></tr><tr><td>polygons as flat number lists</td><td class='num'>8</td></tr><tr><td>invalid JSON syntax</td><td class='num'>2</td></tr><tr><td>cut off</td><td class='num'>1</td></tr></tbody></table>
+<p>Re-grading after repairing the two fixable mistakes (wrapping a bare list as <code>{"rooms": [...]}</code>, pairing up flat
+coordinate lists) raises the untrained model to 95% valid answers, but room F1 only from
+0.03 to 0.07 (32 of 736 rooms) and connection F1 to
+0.01. The gap is about understanding the plan, not the output format. All trained answers were well-formed.</p>
+<details><summary>Paired comparison against the format-repaired untrained answers</summary><table><thead><tr><th>Metric</th><th>Untrained</th><th>Trained</th><th>Difference [95% CI]</th><th>Images better / same / worse</th><th>Test</th><th>p (Holm)</th><th>Effect (rank-biserial)</th></tr></thead><tbody><tr><td>Valid JSON answer</td><td class='num'>95%</td><td class='num'>100%</td><td class='num'>+5 pts [+0, +12]</td><td class='num'>3 / 57 / 0</td><td>exact McNemar</td><td class='num'>0.500</td><td class='num'>1.00</td></tr><tr><td>Room precision</td><td class='num'>0.09</td><td class='num'>0.91</td><td class='num'>+0.82 [+0.79, +0.85]</td><td class='num'>60 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room recall</td><td class='num'>0.06</td><td class='num'>0.84</td><td class='num'>+0.78 [+0.74, +0.82]</td><td class='num'>60 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Rooms found (F1)</td><td class='num'>0.07</td><td class='num'>0.87</td><td class='num'>+0.80 [+0.77, +0.83]</td><td class='num'>60 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room shape overlap (IoU) <span class='n'>(n=24)</span></td><td class='num'>0.60</td><td class='num'>0.91</td><td class='num'>+0.31 [+0.28, +0.34]</td><td class='num'>24 / 0 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Room type correct <span class='n'>(n=24)</span></td><td class='num'>28%</td><td class='num'>75%</td><td class='num'>+46 pts [+29, +62]</td><td class='num'>18 / 4 / 2</td><td>Wilcoxon signed-rank</td><td class='num'>0.001</td><td class='num'>0.90</td></tr><tr><td>Connections (F1)</td><td class='num'>0.01</td><td class='num'>0.67</td><td class='num'>+0.67 [+0.59, +0.74]</td><td class='num'>59 / 1 / 0</td><td>Wilcoxon signed-rank</td><td class='num'>&lt; 0.001</td><td class='num'>1.00</td></tr><tr><td>Door vs. open correct <span class='n'>(n=5)</span></td><td class='num'>60%</td><td class='num'>93%</td><td class='num'>+33 pts [+0, +63]</td><td class='num'>3 / 1 / 1</td><td>Wilcoxon signed-rank</td><td class='num'>0.500</td><td class='num'>0.80</td></tr><tr><td>Side direction correct <span class='n'>(n=4)</span></td><td class='num'>50%</td><td class='num'>98%</td><td class='num'>+48 pts</td><td class='num'>3 / 1 / 0</td><td>–</td><td class='num'>–</td><td class='num'>–</td></tr><tr><td>Neighbour order correct</td><td colspan='7' class='n'>not comparable: the untrained model has no matched connections to score</td></tr></tbody></table></details>
+<h3>By plan size and style (untrained → trained)</h3>
+<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th><th>Connections F1</th></tr></thead><tbody><tr><td>small</td><td>clean</td><td class='num'>10</td><td class='num'>30% → 100%</td><td class='num'>0.00 → 0.88</td><td class='num'>0.00 → 0.66</td></tr><tr><td>small</td><td>original</td><td class='num'>10</td><td class='num'>70% → 100%</td><td class='num'>0.11 → 0.93</td><td class='num'>0.00 → 0.80</td></tr><tr><td>medium</td><td>clean</td><td class='num'>10</td><td class='num'>50% → 100%</td><td class='num'>0.02 → 0.85</td><td class='num'>0.00 → 0.66</td></tr><tr><td>medium</td><td>original</td><td class='num'>10</td><td class='num'>70% → 100%</td><td class='num'>0.04 → 0.87</td><td class='num'>0.00 → 0.73</td></tr><tr><td>large</td><td>clean</td><td class='num'>10</td><td class='num'>70% → 100%</td><td class='num'>0.01 → 0.87</td><td class='num'>0.00 → 0.65</td></tr><tr><td>large</td><td>original</td><td class='num'>10</td><td class='num'>30% → 100%</td><td class='num'>0.01 → 0.83</td><td class='num'>0.00 → 0.53</td></tr></tbody></table>
+</section>
 <section id="examples"><h2>5. Examples</h2>
 <div class="key"><strong>How to read the pictures.</strong> <span><i style="background:#257de0"></i>ground truth: room found</span><span><i style="background:#0aac23"></i>✓ type right</span><span><i style="background:#dc3c3d"></i>✗ type wrong</span><span><i class="dash" style="border-color:#f18a59"></i>+ extra room (no match)</span><span><i class="dash" style="border-color:#fbb315"></i>− missed room</span><span><i style="background:#8a8a8a"></i>ground truth “unknown” (type not scored)</span><br>Lines join connected rooms: <b style="color:#257de0">blue</b> = matches ground truth, <b style="color:#dc3c3d">red</b> = wrong (answer) or missed (ground truth); solid = door, dashed = open; a square marks a connection to the outside. Numbers after a type are the model’s confidence.</div>
 <article class="example"><h3>1. A typical good answer</h3>
 <p class="meta">val image 28 · medium · original style · 9 rooms · plan /high_quality/14240/</p>
-<p>A medium plan in the original style. Every room is found, every type is right and nearly every connection is right. Many plans look like this.</p><div class="panels"><figure><a href="gpu_4b_results/val_00028_input.jpg"><img src="gpu_4b_results/val_00028_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00028_gt_trained.jpg"><img src="gpu_4b_results/val_00028_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00028_trained.jpg"><img src="gpu_4b_results/val_00028_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure class="placeholder"><div>Untrained model's answer<br><em>pending</em></div></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Trained</td><td class='num'>1.00</td><td class='num'>0.95</td><td class='num'>100%</td><td class='num'>0.95</td><td class='num'>100%</td><td class='num'>9 / 9</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (991 tokens generated)</summary><pre>building pred_00028 {
+<p>A medium plan in the original style. Every room is found, every type is right and nearly every connection is right. Many plans look like this.</p><div class="panels"><figure><a href="gpu_4b_results/val_00028_input.jpg"><img src="gpu_4b_results/val_00028_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00028_gt_trained.jpg"><img src="gpu_4b_results/val_00028_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00028_trained.jpg"><img src="gpu_4b_results/val_00028_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure><a href="gpu_4b_results/val_00028_base.jpg"><img src="gpu_4b_results/val_00028_base.jpg" alt="Untrained model&#x27;s answer"></a><figcaption>Untrained model&#x27;s answer</figcaption></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Untrained</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>–</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>9 / 7</td></tr><tr><td>Trained</td><td class='num'>1.00</td><td class='num'>0.95</td><td class='num'>100%</td><td class='num'>0.95</td><td class='num'>100%</td><td class='num'>9 / 9</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (991 tokens generated)</summary><pre>building pred_00028 {
     floor 0 {
         outdoor_1 {
             ;  // N
@@ -174,7 +207,338 @@ section, plus a baseline panel in each validation example below, will be filled 
         }
     }
 }
-</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[30,30],[946,30],[946,155],[237,155],[237,412],[30,412]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;dining_1&quot;,&quot;type&quot;:&quot;dining&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[577,188],[748,188],[748,586],[577,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|living_1&quot;]}]},{&quot;id&quot;:&quot;living_1&quot;,&quot;type&quot;:&quot;living&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[263,188],[577,188],[577,586],[263,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[748,188],[946,188],[946,586],[748,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bedroom_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]}]},{&quot;id&quot;:&quot;bedroom_1&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[46,445],[253,445],[253,872],[46,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;living_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[263,600],[373,600],[373,768],[263,768]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[383,600],[577,600],[577,872],[263,872],[263,782],[383,782]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_1&quot;]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[587,586],[667,586],[667,600],[734,600],[734,872],[587,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]}]},{&quot;id&quot;:&quot;bedroom_2&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[744,600],[946,600],[946,872],[744,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]}]}</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00028 {
+</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[30,30],[946,30],[946,155],[237,155],[237,412],[30,412]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;dining_1&quot;,&quot;type&quot;:&quot;dining&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[577,188],[748,188],[748,586],[577,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|living_1&quot;]}]},{&quot;id&quot;:&quot;living_1&quot;,&quot;type&quot;:&quot;living&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[263,188],[577,188],[577,586],[263,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[748,188],[946,188],[946,586],[748,586]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bedroom_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]}]},{&quot;id&quot;:&quot;bedroom_1&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[46,445],[253,445],[253,872],[46,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;living_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[263,600],[373,600],[373,768],[263,768]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[383,600],[577,600],[577,872],[263,872],[263,782],[383,782]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_1&quot;]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[587,586],[667,586],[667,600],[734,600],[734,872],[587,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]}]},{&quot;id&quot;:&quot;bedroom_2&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[744,600],[946,600],[946,872],[744,872]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]}]}</pre></details><details><summary>Untrained model's raw answer (2,018 tokens)</summary><pre class='raw'>```json
+{
+  &quot;rooms&quot;: [
+    {
+      &quot;id&quot;: &quot;terrasse_1&quot;,
+      &quot;type&quot;: &quot;outdoor&quot;,
+      &quot;type_confidence&quot;: 0.95,
+      &quot;polygon&quot;: [[0, 0], [1000, 0], [1000, 250], [0, 250]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;living_1&quot;,
+      &quot;type&quot;: &quot;living&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[100, 250], [1000, 250], [1000, 500], [100, 500]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;terrasse_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;terrasse_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;kitchen_1&quot;,
+      &quot;type&quot;: &quot;kitchen&quot;,
+      &quot;type_confidence&quot;: 0.95,
+      &quot;polygon&quot;: [[850, 100], [1000, 100], [1000, 500], [850, 500]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bedroom_1&quot;,
+      &quot;type&quot;: &quot;bedroom&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[0, 350], [100, 350], [100, 900], [0, 900]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;stairs_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bathroom_1&quot;,
+      &quot;type&quot;: &quot;bathroom&quot;,
+      &quot;type_confidence&quot;: 0.95,
+      &quot;polygon&quot;: [[350, 500], [500, 500], [500, 900], [350, 900]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;stairs_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bedroom_2&quot;,
+      &quot;type&quot;: &quot;bedroom&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[500, 500], [1000, 500], [1000, 900], [500, 900]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;stairs_1&quot;,
+      &quot;type&quot;: &quot;stairs&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[100, 500], [350, 500], [350, 900], [100, 900]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NW&quot;,
+          &quot;links&quot;: []
+        }
+      ]
+    }
+  ]
+}
+```</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00028 {
     floor 0 {
         outdoor_1 {
             ;  // N
@@ -243,7 +607,7 @@ section, plus a baseline panel in each validation example below, will be filled 
 </pre></details></article>
 <article class="example"><h3>2. Same plan, two styles (1/2): original</h3>
 <p class="meta">val image 21 · medium · original style · 10 rooms · plan /high_quality/5968/</p>
-<p>The original drawing carries room labels (Finnish abbreviations like MH, KPH), fixtures and furniture. The model types every room correctly.</p><div class="panels"><figure><a href="gpu_4b_results/val_00021_input.jpg"><img src="gpu_4b_results/val_00021_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00021_gt_trained.jpg"><img src="gpu_4b_results/val_00021_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00021_trained.jpg"><img src="gpu_4b_results/val_00021_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure class="placeholder"><div>Untrained model's answer<br><em>pending</em></div></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.84</td><td class='num'>100%</td><td class='num'>0.87</td><td class='num'>100%</td><td class='num'>10 / 8</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (956 tokens generated)</summary><pre>building pred_00021 {
+<p>The original drawing carries room labels (Finnish abbreviations like MH, KPH), fixtures and furniture. The model types every room correctly.</p><div class="panels"><figure><a href="gpu_4b_results/val_00021_input.jpg"><img src="gpu_4b_results/val_00021_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00021_gt_trained.jpg"><img src="gpu_4b_results/val_00021_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00021_trained.jpg"><img src="gpu_4b_results/val_00021_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure><a href="gpu_4b_results/val_00021_base.jpg"><img src="gpu_4b_results/val_00021_base.jpg" alt="Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))"></a><figcaption>Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))</figcaption></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Untrained</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>–</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>10 / 0</td></tr><tr><td>Untrained (format repaired)</td><td class='num'>0.35</td><td class='num'>0.73</td><td class='num'>33%</td><td class='num'>0.13</td><td class='num'>50%</td><td class='num'>10 / 7</td></tr><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.84</td><td class='num'>100%</td><td class='num'>0.87</td><td class='num'>100%</td><td class='num'>10 / 8</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (956 tokens generated)</summary><pre>building pred_00021 {
     floor 0 {
         outdoor_1 {
             ;  // N
@@ -305,7 +669,290 @@ section, plus a baseline panel in each validation example below, will be filled 
         }
     }
 }
-</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[190,119],[241,119],[241,206],[190,206]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;outdoor_2&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[544,119],[583,119],[583,206],[544,206]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;living_1&quot;]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[190,219],[351,219],[351,609],[157,609],[157,287],[190,287]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|living_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;exterior&quot;]}]},{&quot;id&quot;:&quot;living_1&quot;,&quot;type&quot;:&quot;living&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[388,119],[536,119],[536,219],[583,219],[583,609],[351,609],[351,219],[388,219]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;outdoor_2&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bedroom_1&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[590,219],[852,219],[852,812],[689,812],[689,609],[590,609]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;living_1&quot;]}]},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[391,621],[496,621],[496,796],[391,796]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[298,621],[384,621],[384,812],[273,812],[273,736],[298,736]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[503,621],[682,621],[682,812],[503,812]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;living_1&quot;,&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_1&quot;]}]}]}</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00021 {
+</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[190,119],[241,119],[241,206],[190,206]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;outdoor_2&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[544,119],[583,119],[583,206],[544,206]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;living_1&quot;]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[190,219],[351,219],[351,609],[157,609],[157,287],[190,287]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|living_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;exterior&quot;]}]},{&quot;id&quot;:&quot;living_1&quot;,&quot;type&quot;:&quot;living&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[388,119],[536,119],[536,219],[583,219],[583,609],[351,609],[351,219],[388,219]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;outdoor_2&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bedroom_1&quot;,&quot;type&quot;:&quot;bedroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[590,219],[852,219],[852,812],[689,812],[689,609],[590,609]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;living_1&quot;]}]},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[391,621],[496,621],[496,796],[391,796]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[298,621],[384,621],[384,812],[273,812],[273,736],[298,736]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[503,621],[682,621],[682,812],[503,812]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;living_1&quot;,&quot;bedroom_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_1&quot;]}]}]}</pre></details><details><summary>Untrained model's raw answer (1,885 tokens)</summary><pre class='raw'>```json
+[
+  {
+    &quot;id&quot;: &quot;living_1&quot;,
+    &quot;type&quot;: &quot;living&quot;,
+    &quot;type_confidence&quot;: 0.95,
+    &quot;polygon&quot;: [[360, 100, 680, 100, 680, 600, 360, 600]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;kitchen_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;kitchen_1&quot;,
+    &quot;type&quot;: &quot;kitchen&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[100, 100, 360, 100, 360, 300, 100, 300]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;bedroom_1&quot;,
+    &quot;type&quot;: &quot;bedroom&quot;,
+    &quot;type_confidence&quot;: 0.95,
+    &quot;polygon&quot;: [[680, 100, 880, 100, 880, 600, 680, 600]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_2&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;bathroom_1&quot;,
+    &quot;type&quot;: &quot;bathroom&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[360, 300, 500, 300, 500, 450, 360, 450]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;kitchen_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;hallway_1&quot;,
+    &quot;type&quot;: &quot;hallway&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[360, 450, 500, 450, 500, 600, 360, 600]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;bathroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_2&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;hallway_2&quot;,
+    &quot;type&quot;: &quot;hallway&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[500, 600, 680, 600, 680, 800, 500, 800]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;alcove_1&quot;,
+    &quot;type&quot;: &quot;room&quot;,
+    &quot;type_confidence&quot;: 0.8,
+    &quot;polygon&quot;: [[680, 600, 880, 600, 880, 800, 680, 800]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;hallway_2&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  }
+]
+```</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00021 {
     floor 0 {
         unknown_1 {
             ;  // N
@@ -384,7 +1031,7 @@ section, plus a baseline panel in each validation example below, will be filled 
 </pre></details></article>
 <article class="example"><h3>3. Same plan, two styles (2/2): clean</h3>
 <p class="meta">val image 31 · medium · clean style · 10 rooms · plan /high_quality/5968/</p>
-<p>The clean render of the same plan keeps only walls, doors and windows. Rooms and connections score the same as the original (F1 0.89 / 0.87), but only 1 of the 5 rooms with a known type is typed right, and 3 of the 4 wrong ones come with confidence 1.0. Without fixtures a kitchen and an entry can look much alike.</p><div class="panels"><figure><a href="gpu_4b_results/val_00031_input.jpg"><img src="gpu_4b_results/val_00031_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00031_gt_trained.jpg"><img src="gpu_4b_results/val_00031_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00031_trained.jpg"><img src="gpu_4b_results/val_00031_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure class="placeholder"><div>Untrained model's answer<br><em>pending</em></div></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.95</td><td class='num'>20%</td><td class='num'>0.87</td><td class='num'>100%</td><td class='num'>10 / 8</td></tr></tbody></table><p class='note'>Wrong types (truth → answer, confidence): kitchen → entry (1.00), living → kitchen (1.00), bedroom → room (0.30), entry → bathroom (1.00)</p><details><summary>Trained model's answer as buildLang (1,016 tokens generated)</summary><pre>building pred_00031 {
+<p>The clean render of the same plan keeps only walls, doors and windows. Rooms and connections score the same as the original (F1 0.89 / 0.87), but only 1 of the 5 rooms with a known type is typed right, and 3 of the 4 wrong ones come with confidence 1.0. Without fixtures a kitchen and an entry can look much alike.</p><div class="panels"><figure><a href="gpu_4b_results/val_00031_input.jpg"><img src="gpu_4b_results/val_00031_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00031_gt_trained.jpg"><img src="gpu_4b_results/val_00031_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00031_trained.jpg"><img src="gpu_4b_results/val_00031_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure><a href="gpu_4b_results/val_00031_base.jpg"><img src="gpu_4b_results/val_00031_base.jpg" alt="Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))"></a><figcaption>Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))</figcaption></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Untrained</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>–</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>10 / 0</td></tr><tr><td>Untrained (format repaired)</td><td class='num'>0.14</td><td class='num'>0.54</td><td class='num'>0%</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>10 / 4</td></tr><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.95</td><td class='num'>20%</td><td class='num'>0.87</td><td class='num'>100%</td><td class='num'>10 / 8</td></tr></tbody></table><p class='note'>Wrong types (truth → answer, confidence): kitchen → entry (1.00), living → kitchen (1.00), bedroom → room (0.30), entry → bathroom (1.00)</p><details><summary>Trained model's answer as buildLang (1,016 tokens generated)</summary><pre>building pred_00031 {
     floor 0 {
         room_1 {
             ;  // N
@@ -450,7 +1097,170 @@ section, plus a baseline panel in each validation example below, will be filled 
         }
     }
 }
-</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[193,121],[237,121],[237,204],[193,204]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[553,121],[576,121],[576,207],[553,207]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[242,121],[352,121],[352,608],[157,608],[157,214],[242,214]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[391,121],[543,121],[543,218],[576,218],[576,608],[360,608],[360,217],[391,217]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_2&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[584,218],[851,218],[851,809],[688,809],[688,608],[584,608]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]}]},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[296,619],[384,619],[384,809],[275,809],[275,740],[296,740]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[392,619],[495,619],[495,793],[473,793],[473,809],[424,809],[424,793],[392,793]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[503,619],[679,619],[679,809],[503,809]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;,&quot;room_3&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_4&quot;]}]}]}</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00031 {
+</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[193,121],[237,121],[237,204],[193,204]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[553,121],[576,121],[576,207],[553,207]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]}]},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[242,121],[352,121],[352,608],[157,608],[157,214],[242,214]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[391,121],[543,121],[543,218],[576,218],[576,608],[360,608],[360,217],[391,217]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_2&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[584,218],[851,218],[851,809],[688,809],[688,608],[584,608]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;]}]},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[296,619],[384,619],[384,809],[275,809],[275,740],[296,740]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[392,619],[495,619],[495,793],[473,793],[473,809],[424,809],[424,793],[392,793]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[503,619],[679,619],[679,809],[503,809]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;kitchen_1&quot;,&quot;room_3&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_4&quot;]}]}]}</pre></details><details><summary>Untrained model's raw answer (1,154 tokens)</summary><pre class='raw'>```json
+[
+  {
+    &quot;id&quot;: &quot;living_1&quot;,
+    &quot;type&quot;: &quot;living&quot;,
+    &quot;type_confidence&quot;: 0.95,
+    &quot;polygon&quot;: [[250, 100], [500, 100], [500, 650], [250, 650]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;kitchen_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_2&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;kitchen_1&quot;,
+    &quot;type&quot;: &quot;kitchen&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[500, 100], [850, 100], [850, 650], [500, 650]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;hallway_1&quot;,
+    &quot;type&quot;: &quot;hallway&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[100, 100], [250, 100], [250, 650], [100, 650]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_2&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;hallway_2&quot;,
+    &quot;type&quot;: &quot;hallway&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[250, 650], [500, 650], [500, 900], [250, 900]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;living_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: [&quot;kitchen_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      }
+    ]
+  }
+]
+```</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00031 {
     floor 0 {
         unknown_1 {
             ;  // N
@@ -529,7 +1339,7 @@ section, plus a baseline panel in each validation example below, will be filled 
 </pre></details></article>
 <article class="example"><h3>4. Large plans are hardest</h3>
 <p class="meta">val image 45 · large · original style · 23 rooms · plan /high_quality_architectural/9604/</p>
-<p>A 23-room original plan with three floors drawn on one sheet. The model ignored the whole top floor (5 rooms) and garbled the hallway area of the right-hand floor, so room F1 is 0.56 and connection F1 0.14. Its clean twin scored room F1 0.89 and connection F1 0.77.</p><div class="panels"><figure><a href="gpu_4b_results/val_00045_input.jpg"><img src="gpu_4b_results/val_00045_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00045_gt_trained.jpg"><img src="gpu_4b_results/val_00045_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00045_trained.jpg"><img src="gpu_4b_results/val_00045_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure class="placeholder"><div>Untrained model's answer<br><em>pending</em></div></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Trained</td><td class='num'>0.56</td><td class='num'>0.84</td><td class='num'>100%</td><td class='num'>0.14</td><td class='num'>67%</td><td class='num'>23 / 20</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (2,347 tokens generated)</summary><pre>building pred_00045 {
+<p>A 23-room original plan with three floors drawn on one sheet. The model ignored the whole top floor (5 rooms) and garbled the hallway area of the right-hand floor, so room F1 is 0.56 and connection F1 0.14. Its clean twin scored room F1 0.89 and connection F1 0.77.</p><div class="panels"><figure><a href="gpu_4b_results/val_00045_input.jpg"><img src="gpu_4b_results/val_00045_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00045_gt_trained.jpg"><img src="gpu_4b_results/val_00045_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00045_trained.jpg"><img src="gpu_4b_results/val_00045_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure><a href="gpu_4b_results/val_00045_base.jpg"><img src="gpu_4b_results/val_00045_base.jpg" alt="Untrained model&#x27;s answer"></a><figcaption>Untrained model&#x27;s answer</figcaption></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Untrained</td><td class='num'>0.07</td><td class='num'>0.55</td><td class='num'>0%</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>23 / 7</td></tr><tr><td>Trained</td><td class='num'>0.56</td><td class='num'>0.84</td><td class='num'>100%</td><td class='num'>0.14</td><td class='num'>67%</td><td class='num'>23 / 20</td></tr></tbody></table><details><summary>Trained model's answer as buildLang (2,347 tokens generated)</summary><pre>building pred_00045 {
     floor 0 {
         outdoor_1 {
             ;  // N
@@ -674,7 +1484,344 @@ section, plus a baseline panel in each validation example below, will be filled 
         }
     }
 }
-</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[619,531],[747,531],[747,570],[713,620],[619,620]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;SE&quot;,&quot;links&quot;:[&quot;dining_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;dining_1&quot;,&quot;type&quot;:&quot;dining&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[627,633],[751,633],[751,575],[780,575],[780,708],[627,708]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|room_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[780,575],[957,575],[957,724],[780,724]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[704,731],[804,731],[804,788],[704,788]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[627,708],[697,708],[697,835],[627,835]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|room_4&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[846,731],[957,731],[957,878],[846,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;entry_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[704,794],[839,794],[839,825],[773,825],[773,878],[704,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|room_4&quot;,&quot;|kitchen_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[779,831],[839,831],[839,878],[779,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;outdoor_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;entry_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[627,835],[704,835],[704,921],[601,921],[601,841],[627,841]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[704,884],[773,884],[773,921],[704,921]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;outdoor_2&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[759,891],[851,891],[851,954],[759,954]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;outdoor_3&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[213,518],[332,518],[332,617],[213,617]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_5&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_5&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[344,571],[552,571],[552,708],[402,708],[402,702],[373,702],[373,727],[220,727],[220,628],[344,628]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;utility_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;outdoor_3&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;bathroom_2&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[444,714],[504,714],[504,756],[444,756]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_6&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_6&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[379,708],[402,708],[402,714],[438,714],[438,756],[402,756],[402,793],[300,793],[300,733],[379,733]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;storage_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;utility_1&quot;,&quot;type&quot;:&quot;utility&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[220,733],[294,733],[294,830],[220,830]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_5&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_7&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[509,714],[552,714],[552,756],[509,756]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;storage_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;storage_1&quot;,&quot;type&quot;:&quot;storage&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[408,762],[552,762],[552,877],[444,877],[444,793],[408,793]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_6&quot;,&quot;room_7&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;bathroom_3&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[300,799],[438,799],[438,877],[300,877]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_8&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_8&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[201,836],[294,836],[294,915],[201,915]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1}]}</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00045 {
+</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;outdoor_1&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[619,531],[747,531],[747,570],[713,620],[619,620]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;SE&quot;,&quot;links&quot;:[&quot;dining_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;dining_1&quot;,&quot;type&quot;:&quot;dining&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[627,633],[751,633],[751,575],[780,575],[780,708],[627,708]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;outdoor_1&quot;]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|room_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[780,575],[957,575],[957,724],[780,724]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[704,731],[804,731],[804,788],[704,788]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;kitchen_1&quot;,&quot;type&quot;:&quot;kitchen&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[627,708],[697,708],[697,835],[627,835]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|dining_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;|room_4&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[846,731],[957,731],[957,878],[846,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;entry_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;entry_1&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[704,794],[839,794],[839,825],[773,825],[773,878],[704,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|room_4&quot;,&quot;|kitchen_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;entry_2&quot;,&quot;type&quot;:&quot;entry&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[779,831],[839,831],[839,878],[779,878]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;outdoor_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;entry_1&quot;]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[627,835],[704,835],[704,921],[601,921],[601,841],[627,841]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;|kitchen_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;|entry_1&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;bathroom_1&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[704,884],[773,884],[773,921],[704,921]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;outdoor_2&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[759,891],[851,891],[851,954],[759,954]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;entry_2&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:0},{&quot;id&quot;:&quot;outdoor_3&quot;,&quot;type&quot;:&quot;outdoor&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[213,518],[332,518],[332,617],[213,617]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_5&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_5&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[344,571],[552,571],[552,708],[402,708],[402,702],[373,702],[373,727],[220,727],[220,628],[344,628]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;utility_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;outdoor_3&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;bathroom_2&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[444,714],[504,714],[504,756],[444,756]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_6&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_6&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[379,708],[402,708],[402,714],[438,714],[438,756],[402,756],[402,793],[300,793],[300,733],[379,733]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_2&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;storage_1&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;utility_1&quot;,&quot;type&quot;:&quot;utility&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[220,733],[294,733],[294,830],[220,830]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_5&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;bathroom_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_7&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[509,714],[552,714],[552,756],[509,756]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;storage_1&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;storage_1&quot;,&quot;type&quot;:&quot;storage&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[408,762],[552,762],[552,877],[444,877],[444,793],[408,793]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_6&quot;,&quot;room_7&quot;]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;bathroom_3&quot;,&quot;type&quot;:&quot;bathroom&quot;,&quot;type_confidence&quot;:1.0,&quot;polygon&quot;:[[300,799],[438,799],[438,877],[300,877]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_8&quot;]}],&quot;floor&quot;:1},{&quot;id&quot;:&quot;room_8&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[201,836],[294,836],[294,915],[201,915]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;bathroom_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}],&quot;floor&quot;:1}]}</pre></details><details><summary>Untrained model's raw answer (2,081 tokens)</summary><pre class='raw'>```json
+{
+  &quot;rooms&quot;: [
+    {
+      &quot;id&quot;: &quot;living_1&quot;,
+      &quot;type&quot;: &quot;living&quot;,
+      &quot;type_confidence&quot;: 0.95,
+      &quot;polygon&quot;: [[190, 510], [350, 510], [350, 700], [190, 700]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bedroom_1&quot;,
+      &quot;type&quot;: &quot;bedroom&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[350, 510], [500, 510], [500, 650], [350, 650]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;hallway_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bedroom_2&quot;,
+      &quot;type&quot;: &quot;bedroom&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[190, 510], [350, 510], [350, 650], [190, 650]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: []
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;|exterior&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;kitchen_1&quot;,
+      &quot;type&quot;: &quot;kitchen&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[350, 650], [500, 650], [500, 700], [350, 700]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;bathroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;living_1&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bathroom_1&quot;,
+      &quot;type&quot;: &quot;bathroom&quot;,
+      &quot;type_confidence&quot;: 0.95,
+      &quot;polygon&quot;: [[500, 650], [500, 700], [500, 750], [500, 800]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;bathroom_2&quot;,
+      &quot;type&quot;: &quot;bathroom&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[190, 650], [190, 700], [190, 750], [190, 800]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        }
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;hallway_1&quot;,
+      &quot;type&quot;: &quot;hallway&quot;,
+      &quot;type_confidence&quot;: 0.9,
+      &quot;polygon&quot;: [[190, 700], [350, 700], [350, 750], [190, 750]],
+      &quot;sides&quot;: [
+        {
+          &quot;dir&quot;: &quot;N&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;NE&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;E&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SE&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;S&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;SW&quot;,
+          &quot;links&quot;: [
+            &quot;kitchen_1&quot;
+          ]
+        },
+        {
+          &quot;dir&quot;: &quot;W&quot;,
+          &quot;links&quot;: [
+            &quot;bedroom_2&quot;
+          ]
+        }
+      ]
+    }
+  ]
+}
+```</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00045 {
     floor 0 {
         outdoor_1 {
             ;  // N
@@ -853,7 +2000,7 @@ section, plus a baseline panel in each validation example below, will be filled 
 </pre></details></article>
 <article class="example"><h3>5. Rooms right, connections wrong</h3>
 <p class="meta">val image 15 · small · clean style · 5 rooms · plan /high_quality_architectural/1660/</p>
-<p>A small clean plan. Four rooms are drawn almost exactly, but the model merged the L-shaped hallway into the kitchen. Every door opens off that hallway, so once it goes unmatched, no connection can match: connection F1 is 0. Note that here the model hedged on types, calling every room “room” at confidence 0.3.</p><div class="panels"><figure><a href="gpu_4b_results/val_00015_input.jpg"><img src="gpu_4b_results/val_00015_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00015_gt_trained.jpg"><img src="gpu_4b_results/val_00015_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00015_trained.jpg"><img src="gpu_4b_results/val_00015_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure class="placeholder"><div>Untrained model's answer<br><em>pending</em></div></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.88</td><td class='num'>25%</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>5 / 4</td></tr></tbody></table><p class='note'>Wrong types (truth → answer, confidence): bathroom → room (0.30), kitchen → room (0.30), bedroom → room (0.30)</p><details><summary>Trained model's answer as buildLang (518 tokens generated)</summary><pre>building pred_00015 {
+<p>A small clean plan. Four rooms are drawn almost exactly, but the model merged the L-shaped hallway into the kitchen. Every door opens off that hallway, so once it goes unmatched, no connection can match: connection F1 is 0. Note that here the model hedged on types, calling every room “room” at confidence 0.3.</p><div class="panels"><figure><a href="gpu_4b_results/val_00015_input.jpg"><img src="gpu_4b_results/val_00015_input.jpg" alt="Input image"></a><figcaption>Input image</figcaption></figure><figure><a href="gpu_4b_results/val_00015_gt_trained.jpg"><img src="gpu_4b_results/val_00015_gt_trained.jpg" alt="Ground truth"></a><figcaption>Ground truth</figcaption></figure><figure><a href="gpu_4b_results/val_00015_trained.jpg"><img src="gpu_4b_results/val_00015_trained.jpg" alt="Trained model&#x27;s answer"></a><figcaption>Trained model&#x27;s answer</figcaption></figure><figure><a href="gpu_4b_results/val_00015_base.jpg"><img src="gpu_4b_results/val_00015_base.jpg" alt="Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))"></a><figcaption>Untrained model&#x27;s answer, format repaired for display (strict grade: no usable answer: bare list of rooms (no {&quot;rooms&quot;: ...} wrapper))</figcaption></figure></div><table class='compact'><thead><tr><th></th><th>rooms F1</th><th>shape IoU</th><th>types</th><th>connections F1</th><th>directions</th><th>rooms (true / answered)</th></tr></thead><tbody><tr><td>Untrained</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>–</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>5 / 0</td></tr><tr><td>Untrained (format repaired)</td><td class='num'>0.22</td><td class='num'>0.63</td><td class='num'>0%</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>5 / 4</td></tr><tr><td>Trained</td><td class='num'>0.89</td><td class='num'>0.88</td><td class='num'>25%</td><td class='num'>0.00</td><td class='num'>–</td><td class='num'>5 / 4</td></tr></tbody></table><p class='note'>Wrong types (truth → answer, confidence): bathroom → room (0.30), kitchen → room (0.30), bedroom → room (0.30)</p><details><summary>Trained model's answer as buildLang (518 tokens generated)</summary><pre>building pred_00015 {
     floor 0 {
         room_1 {
             ;  // N
@@ -889,7 +2036,170 @@ section, plus a baseline panel in each validation example below, will be filled 
         }
     }
 }
-</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[79,132],[232,132],[232,374],[79,374]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[248,132],[469,131],[469,374],[248,374]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[480,131],[882,131],[882,479],[296,479],[296,828],[79,828],[79,383],[480,383]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_4&quot;,&quot;|room_4&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_1&quot;,&quot;room_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[312,494],[882,494],[882,824],[354,824],[354,702],[342,702],[342,589],[312,589]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|room_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_3&quot;]}]}]}</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00015 {
+</pre></details><details><summary>Trained model's raw JSON answer</summary><pre class='raw'>{&quot;rooms&quot;:[{&quot;id&quot;:&quot;room_1&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[79,132],[232,132],[232,374],[79,374]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_2&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[248,132],[469,131],[469,374],[248,374]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;room_3&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_3&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[480,131],[882,131],[882,479],[296,479],[296,828],[79,828],[79,383],[480,383]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[&quot;room_4&quot;,&quot;|room_4&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[&quot;exterior&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[&quot;room_1&quot;,&quot;room_2&quot;]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]}]},{&quot;id&quot;:&quot;room_4&quot;,&quot;type&quot;:&quot;room&quot;,&quot;type_confidence&quot;:0.3,&quot;polygon&quot;:[[312,494],[882,494],[882,824],[354,824],[354,702],[342,702],[342,589],[312,589]],&quot;sides&quot;:[{&quot;dir&quot;:&quot;N&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;E&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;|room_3&quot;]},{&quot;dir&quot;:&quot;S&quot;,&quot;links&quot;:[]},{&quot;dir&quot;:&quot;W&quot;,&quot;links&quot;:[&quot;room_3&quot;]}]}]}</pre></details><details><summary>Untrained model's raw answer (1,074 tokens)</summary><pre class='raw'>```json
+[
+  {
+    &quot;id&quot;: &quot;hallway_1&quot;,
+    &quot;type&quot;: &quot;hallway&quot;,
+    &quot;type_confidence&quot;: 0.95,
+    &quot;polygon&quot;: [[100, 100], [100, 850], [300, 850], [300, 100]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;bedroom_1&quot;,
+    &quot;type&quot;: &quot;bedroom&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[100, 100], [250, 100], [250, 350], [100, 350]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;bathroom_1&quot;,
+    &quot;type&quot;: &quot;bathroom&quot;,
+    &quot;type_confidence&quot;: 0.95,
+    &quot;polygon&quot;: [[250, 350], [400, 350], [400, 500], [250, 500]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: [&quot;bedroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;living_room_1&quot;,
+    &quot;type&quot;: &quot;living&quot;,
+    &quot;type_confidence&quot;: 0.9,
+    &quot;polygon&quot;: [[400, 100], [1000, 100], [1000, 850], [400, 850]],
+    &quot;sides&quot;: [
+      {
+        &quot;dir&quot;: &quot;N&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;NE&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;E&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;SE&quot;,
+        &quot;links&quot;: [&quot;|exterior&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;S&quot;,
+        &quot;links&quot;: [&quot;hallway_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;SW&quot;,
+        &quot;links&quot;: []
+      },
+      {
+        &quot;dir&quot;: &quot;W&quot;,
+        &quot;links&quot;: [&quot;bathroom_1&quot;]
+      },
+      {
+        &quot;dir&quot;: &quot;NW&quot;,
+        &quot;links&quot;: []
+      }
+    ]
+  }
+]
+```</pre></details><details><summary>Ground truth as buildLang</summary><pre>building sample_00015 {
     floor 0 {
         room_1 {
             ;  // N

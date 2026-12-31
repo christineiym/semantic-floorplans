@@ -22,7 +22,7 @@ from make_results_html import edges_of, ext_point, load_task, rep_point  # noqa:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "reports", "inspector.html")
-MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base", "Untrained 4B")]
+MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base", "Untrained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired")]
 METRIC_COLS = ["parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", "type_acc", "type_brier",
                "type_conf_mean", "edge_precision", "edge_recall", "edge_f1", "edge_kind_acc", "dir_acc", "dir_acc_45",
                "order_acc", "side_count_abs_err", "link_symmetry", "n_gt_rooms", "n_pred_rooms", "n_gt_edges",
@@ -73,6 +73,12 @@ def main():
     ap.parse_args()
     models = [(s, n) for s, n in MODELS
               if any(os.path.exists(os.path.join(ROOT, "runs", sp, f"graded_{s}.csv")) for sp in ("val", "test"))]
+    fmt_by_id = {}
+    for f in sorted(os.listdir(os.path.join(ROOT, "reports"))):
+        if f.startswith("compare_") and f.endswith(".json"):
+            c = json.load(open(os.path.join(ROOT, "reports", f)))
+            fmt_by_id[c["b"]] = {int(k): v for k, v in c.get("format_b_by_id", {}).items()}
+            fmt_by_id[c["b"] + "_lenient"] = fmt_by_id[c["b"]]
     records = []
     for split in ("val", "test"):
         items = pd.read_csv(os.path.join(ROOT, "runs", split, "items.csv")).drop_duplicates("img_index").set_index("img_index")
@@ -147,6 +153,8 @@ def main():
                     "raw": raw, "bl": open(bl_p).read() if os.path.exists(bl_p) else "",
                     "finish": None if out is None else clean(out.get("finish_reason")),
                     "tokens": None if out is None else clean(out.get("generation_tokens")),
+                    "fmt": fmt_by_id.get(slug, {}).get(int(idx)) if split == "val" else None,
+                    "repaired": slug.endswith("_lenient"),
                 }
             records.append(rec)
     data = {"models": [{"slug": s, "name": n} for s, n in models], "records": records}
@@ -190,11 +198,14 @@ h3{font-size:14px;margin:16px 0 4px}.pill{display:inline-block;padding:0 6px;bor
 .right{background:var(--good)}.wrong{background:var(--bad)}.extra{background:var(--extra)}.missed{background:var(--missed)}.unscored{background:var(--neutral)}.ok{background:var(--acc)}
 pre{background:var(--bg2);padding:8px;border-radius:6px;overflow:auto;max-height:360px;font-size:11.5px;white-space:pre-wrap;word-break:break-all}
 details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:var(--sel)}
+#list.cmpmode .bar{display:none}#list.cmpmode td,#list.cmpmode th{padding:3px 4px}
+.panels.three{grid-template-columns:1fr 1fr 1fr}td.pos{color:var(--good)}td.neg{color:var(--bad)}th.grp{text-align:center;border-bottom:1px solid var(--bd)}table.cmp{width:auto;min-width:420px}
 .empty{color:var(--fg2);padding:30px}.hint{color:var(--fg2);font-size:12px}
 </style></head><body>
-<header><h1>Floor-graph answer inspector <span class="hint">· every graded image · ↑/↓ or j/k to move through the list</span></h1>
+<header><h1>Floor-graph answer inspector <span class="hint">· every graded image · ↑/↓ or j/k to move through the list · <a href="gpu_4b_results.html#baseline">model comparison statistics</a></span></h1>
 <div class="filters">
  <label>Model <select id="f-model"></select></label>
+ <label>Compare with <select id="f-cmp"><option value="">none</option></select></label>
  <label>Split <select id="f-split"><option value="">all</option><option>val</option><option>test</option></select></label>
  <label>Difficulty <select id="f-diff"><option value="">all</option><option>small</option><option>medium</option><option>large</option></select></label>
  <label>Style <select id="f-style"><option value="">all</option><option>original</option><option>clean</option></select></label>
@@ -210,13 +221,14 @@ details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:va
 <script>
 const DATA=__DATA__;
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const COLS=[["key","Image"],["difficulty","Size"],["style","Style"],["n_rooms","Rooms"],["room_f1","Room F1"],["room_miou","IoU"],["type_acc","Types"],["edge_f1","Conn. F1"],["cut_off","Cut"]];
 const PCT=new Set(["type_acc","parse_ok","cut_off","edge_kind_acc","dir_acc","dir_acc_45","order_acc","link_symmetry","type_conf_mean"]);
 const fmt=(k,v)=>v==null?"–":(typeof v!=="number"?esc(v):PCT.has(k)?Math.round(v*100)+"%":k.startsWith("n_")?v:v.toFixed(2));
 let sortKey="key",sortDir=1,cur=null,view=[];
-const ms=$("#f-model");DATA.models.forEach(m=>ms.insertAdjacentHTML("beforeend",`<option value="${m.slug}">${esc(m.name)}</option>`));
+const ms=$("#f-model"),cs=$("#f-cmp");DATA.models.forEach(m=>{ms.insertAdjacentHTML("beforeend",`<option value="${m.slug}">${esc(m.name)}</option>`);cs.insertAdjacentHTML("beforeend",`<option value="${m.slug}">${esc(m.name)}</option>`)});
+if(DATA.models.length>1)cs.value=DATA.models[1].slug;
 function M(r){return r.models[ms.value]}
-function val(r,k){if(k==="key")return r.split==="val"?r.idx:1000+r.idx;if(k in r)return r[k];const m=M(r);return m?m.metrics[k]:null}
+function MB(r){return cs.value&&cs.value!==ms.value?r.models[cs.value]:null}
+function val(r,k){if(k==="key")return r.split==="val"?r.idx:1000+r.idx;if(k in r)return r[k];if(k.startsWith("d_")){const a=M(r),b=MB(r),q=k.slice(2);return a&&b&&a.metrics[q]!=null&&b.metrics[q]!=null?a.metrics[q]-b.metrics[q]:null}const m=M(r);return m?m.metrics[k]:null}
 function flags(r){const m=M(r);if(!m)return{};return{typeerr:m.rooms.some(x=>x.st==="wrong"),extra:m.rooms.some(x=>x.st==="extra"),
  missed:Object.values(m.gt_room_st).includes("missed"),edge0:(m.metrics.edge_f1??0)<0.5}}
 function filtered(){const g=id=>$(id).value, rmin=+g("#f-rmin")||0, rmax=+g("#f-rmax")||1e9, q=g("#f-q").trim();
@@ -225,22 +237,27 @@ function filtered(){const g=id=>$(id).value, rmin=+g("#f-rmin")||0, rmax=+g("#f-
   &&(!g("#f-floors")||(g("#f-floors")==="1"?r.n_floors===1:r.n_floors>1))&&r.n_rooms>=rmin&&r.n_rooms<=rmax
   &&(!g("#f-cut")||String(M(r).metrics.cut_off?1:0)===g("#f-cut"))&&(!g("#f-flag")||flags(r)[g("#f-flag")])
   &&(!q||r.plan.includes(q)))}
-function renderList(){view=filtered().sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);
+function cols(){const base=[["key","Image"],["difficulty","Size"],["style","Style"],["n_rooms","Rooms"],["room_f1","Room F1"],["room_miou","IoU"],["type_acc","Types"],["edge_f1","Conn. F1"],["cut_off","Cut"]];
+ return cs.value&&cs.value!==ms.value?base.concat([["d_room_f1","Δ room F1"],["d_edge_f1","Δ conn. F1"]]):base}
+function aggB(){if(!cs.value||cs.value===ms.value)return "";const v=view.filter(r=>MB(r));if(!v.length)return ` · <i>${esc(NAME(cs.value))}: no answers for these images</i>`;
+ const mean=k=>{const x=v.map(r=>MB(r).metrics[k]).filter(y=>y!=null);return x.length?x.reduce((a,b)=>a+b,0)/x.length:null};
+ return `<br><span style="color:var(--fg2)">${esc(NAME(cs.value))} on ${v.length} of these: room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · valid JSON <b>${fmt("parse_ok",mean("parse_ok"))}</b></span>`}
+function renderList(){const COLS=cols();view=filtered().sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);
   if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortDir});
  let h="<table><thead><tr>"+COLS.map(([k,n])=>`<th data-k="${k}" class="${k===sortKey?"sorted":""}">${n}${k===sortKey?(sortDir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr></thead><tbody>";
  for(const r of view){const m=M(r).metrics;h+=`<tr data-key="${r.key}" class="${cur===r.key?"sel":""}"><td>${r.split} ${r.idx}</td><td>${r.difficulty}</td><td>${r.style}</td><td class="num">${r.n_rooms}</td>`+
   ["room_f1","room_miou","type_acc","edge_f1"].map(k=>`<td class="num">${fmt(k,m[k])}${m[k]!=null?`<span class="bar" style="width:${Math.round(m[k]*36)}px"></span>`:""}</td>`).join("")+
-  `<td>${m.cut_off?'<span class="cut">cut</span>':""}</td></tr>`}
- $("#list").innerHTML=h+"</tbody></table>"+(view.length?"":'<div class="empty">No image matches these filters.</div>');
+  `<td>${m.cut_off?'<span class="cut">cut</span>':""}</td>`+(COLS.length>9?["d_room_f1","d_edge_f1"].map(k=>{const v=val(r,k);return `<td class="num ${v>0?"pos":v<0?"neg":""}">${v==null?"–":(v>0?"+":"")+v.toFixed(2)}</td>`}).join(""):"")+`</tr>`}
+ $("#list").className=COLS.length>9?"cmpmode":"";$("#list").innerHTML=h+"</tbody></table>"+(view.length?"":'<div class="empty">No image matches these filters.</div>');
  const mean=k=>{const v=view.map(r=>M(r).metrics[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
- $("#agg").innerHTML=`<b>${view.length}</b> images shown · mean room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · shape IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b> <span class="hint">(means of per-image scores; the report's type and IoU figures pool rooms instead, so they differ slightly)</span>`;
+ $("#agg").innerHTML=`<b>${view.length}</b> images shown · mean room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · shape IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(means of per-image scores; the report's type and IoU figures pool rooms instead, so they differ slightly)</span>`;
  document.querySelectorAll("#list th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=k===sortKey?-sortDir:(k==="key"||k==="style"||k==="difficulty"?1:-1);sortKey=k;renderList()});
  document.querySelectorAll("#list tbody tr").forEach(tr=>tr.onclick=()=>show(tr.dataset.key));}
 const COL={right:"var(--good)",wrong:"var(--bad)",extra:"var(--extra)",missed:"var(--missed)",unscored:"var(--neutral)",found:"var(--acc)",ok:"var(--acc)"};
 function svg(r,rooms,edges,roomSt,edgeSt,labelOf){const fs=Math.max(14,r.W/40),lw=Math.max(2,r.W/420),showL=$("#t-lab")?.checked??true,showE=$("#t-edge")?.checked??true,showR=$("#t-room")?.checked??true;
  let s=`<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/>`;
  if(showR)rooms.forEach((x,i)=>{const st=roomSt(x,i),c=COL[st]||"var(--neutral)",d=(st==="extra"||st==="missed")?` stroke-dasharray="${lw*4} ${lw*3}"`:"";
-  s+=`<polygon data-room="${esc(x.id)}" points="${x.poly.map(p=>p.join(",")).join(" ")}" fill="${c}" fill-opacity="0.22" stroke="${c}" stroke-width="${lw}"${d}><title>${esc(labelOf(x,st))}</title></polygon>`});
+  s+=`<polygon points="${x.poly.map(p=>p.join(",")).join(" ")}" fill="${c}" fill-opacity="0.22" stroke="${c}" stroke-width="${lw}"${d}><title>${esc(x.id+": "+labelOf(x,st))}</title></polygon>`});
  if(showE)edges.forEach((e,i)=>{const st=edgeSt(e,i),c=st==="ok"||st==="found"?"var(--acc)":"var(--bad)",[a,b]=e.p;
   s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${lw*1.3}"${e.kind==="open"?` stroke-dasharray="${lw*4} ${lw*3}"`:""}><title>${esc(e.a)} – ${esc(e.b)} (${e.kind}, ${st})</title></line>`;
   if(e.b==="exterior")s+=`<rect x="${b[0]-lw*2.5}" y="${b[1]-lw*2.5}" width="${lw*5}" height="${lw*5}" fill="${c}"/>`});
@@ -248,47 +265,66 @@ function svg(r,rooms,edges,roomSt,edgeSt,labelOf){const fs=Math.max(14,r.W/40),l
   s+=`<rect x="${x.c[0]-w/2}" y="${x.c[1]-fs*0.75}" width="${w}" height="${fs*1.45}" rx="3" fill="#fff" fill-opacity="0.85"/><text x="${x.c[0]}" y="${x.c[1]+fs*0.35}" font-size="${fs}" text-anchor="middle" fill="#191919" font-family="-apple-system,sans-serif">${esc(t)}</text>`});
  return s+"</svg>"}
 const SYM={right:"✓ ",wrong:"✗ ",extra:"+ ",missed:"− ",unscored:"",found:""};
-function show(key){cur=key;const tg={r:$("#t-room")?.checked??true,l:$("#t-lab")?.checked??true,e:$("#t-edge")?.checked??true};const r=DATA.records.find(x=>x.key===key),m=M(r);document.querySelectorAll("#list tr.sel").forEach(t=>t.classList.remove("sel"));
+const conf=x=>x.conf!=null?" "+(+x.conf).toFixed(1):"";
+const NAME=s=>DATA.models.find(x=>x.slug===s).name;
+function gtSvgFor(r,m){return m?svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown"&&m.gt_room_st[x.id]==="found"?"unscored":m.gt_room_st[x.id],(e,i)=>m.gt_edge_st[i],(x,st)=>SYM[st]+x.type+(st==="missed"?" (missed)":""))
+ :svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown"?"unscored":"found",()=>"found",x=>x.type)}
+function ansSvgFor(r,m){if(m.metrics.cut_off)return `<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${r.W/28}" text-anchor="middle" fill="#dc3c3d">cut off: scored as empty</text></svg>`;
+ if(!m.rooms.length)return `<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${Math.min(r.W,r.H)/16}" text-anchor="middle" fill="#dc3c3d">no usable rooms</text>${m.fmt&&m.fmt!=="ok"?`<text x="${r.W/2}" y="${r.H/2+Math.min(r.W,r.H)/11}" font-size="${Math.min(r.W,r.H)/30}" text-anchor="middle" fill="#dc3c3d">${esc(m.fmt)}</text>`:""}</svg>`;
+ return svg(r,m.rooms,m.edges,x=>x.st,e=>e.st,(x,st)=>SYM[st]+x.type+conf(x)+(st==="extra"?" (extra)":""))}
+function drawPanels(key){const r=DATA.records.find(x=>x.key===key),m=M(r),b=MB(r);
+ const P=(s,c)=>`<div class="panel">${s}<div class="cap">${c}</div></div>`;
+ $("#panels").className="panels"+(b?" three":"");
+ $("#panels").innerHTML=b?P(gtSvgFor(r,null),"Ground truth")+P(ansSvgFor(r,m),esc(NAME(ms.value)))+P(ansSvgFor(r,b),esc(NAME(cs.value)))
+  :P(gtSvgFor(r,m),"Ground truth (found / missed by this model)")+P(ansSvgFor(r,m),"Answer: "+esc(NAME(ms.value)))}
+const MAIN=["parse_ok","room_precision","room_recall","room_f1","room_miou","type_acc","type_brier","type_conf_mean","edge_precision","edge_recall","edge_f1","edge_kind_acc","dir_acc","dir_acc_45","order_acc","side_count_abs_err","link_symmetry","n_pred_rooms","n_pred_edges","n_edge_tp","cut_off"];
+const LOWER_BETTER=new Set(["type_brier","side_count_abs_err","cut_off"]);
+function roomCells(m,g){if(!m)return "<td></td><td></td><td></td><td></td>";const pid=m.g2p[g.id],p=m.rooms.find(x=>x.id===pid),st=p?p.st:"missed";
+ return `<td>${p?esc(p.type):"–"}</td><td class="num">${p&&p.conf!=null?(+p.conf).toFixed(2):"–"}</td><td class="num">${p&&p.iou!=null?p.iou.toFixed(2):"–"}</td><td><span class="pill ${st}">${st==="unscored"?"not scored":st}</span></td>`}
+function edgeTable(m){let t="<table><thead><tr><th>Answer connection</th><th>Kind</th><th>Matches</th><th>Kind right?</th></tr></thead><tbody>";
+ m.edges.forEach(e=>{t+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td>${e.gt?`<span class="pill ok">${esc(e.gt.join(" – "))}</span>`:'<span class="pill wrong">no match</span>'}</td><td>${e.kind_ok==null?"–":e.kind_ok?"yes":'<span class="pill wrong">no</span>'}</td></tr>`});
+ return t+"</tbody></table>"}
+function answerBlock(m,label){return `<details><summary>${esc(label)}: as buildLang</summary><pre>${esc(m.bl)||"(nothing usable)"}</pre></details>
+ <details ${m.metrics.cut_off?"open":""}><summary>${esc(label)}: raw response (${m.raw.length.toLocaleString()} characters, ${m.tokens??"?"} tokens, ${esc(m.finish??"?")})${m.repaired?" — format-repaired copy":""}</summary><pre>${esc(m.raw)}</pre></details>`}
+function show(key){cur=key;const tg={r:$("#t-room")?.checked??true,l:$("#t-lab")?.checked??true,e:$("#t-edge")?.checked??true};
+ const r=DATA.records.find(x=>x.key===key),m=M(r),b=MB(r);
+ document.querySelectorAll("#list tr.sel").forEach(t=>t.classList.remove("sel"));
  const tr=document.querySelector(`#list tr[data-key="${key}"]`);if(tr){tr.classList.add("sel");tr.scrollIntoView({block:"nearest"})}
- const conf=x=>x.conf!=null?" "+(+x.conf).toFixed(1):"";
- const gtSvg=svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown"&&m.gt_room_st[x.id]==="found"?"unscored":m.gt_room_st[x.id],(e,i)=>m.gt_edge_st[i],(x,st)=>SYM[st]+x.type+(st==="missed"?" (missed)":""));
- const prSvg=m.metrics.cut_off?`<svg viewBox="0 0 ${r.W} ${r.H}"><image href="${r.img}" width="${r.W}" height="${r.H}" opacity="0.55"/><text x="${r.W/2}" y="${r.H/2}" font-size="${r.W/28}" text-anchor="middle" fill="#dc3c3d">cut off: scored as empty</text></svg>`
-  :svg(r,m.rooms,m.edges,x=>x.st,e=>e.st,(x,st)=>SYM[st]+x.type+conf(x)+(st==="extra"?" (extra)":""));
- const mg=Object.entries(m.metrics).map(([k,v])=>`<div><span>${k}</span><span>${fmt(k,v)}</span></div>`).join("");
- const gtById=Object.fromEntries(r.gt.rooms.map(x=>[x.id,x]));
- let rt="<table><thead><tr><th>Ground truth</th><th>GT type</th><th>Answer room</th><th>Answer type</th><th>Conf.</th><th>IoU</th><th>Result</th></tr></thead><tbody>";
- const used=new Set();
- r.gt.rooms.forEach(g=>{const pid=m.g2p[g.id],p=m.rooms.find(x=>x.id===pid);if(p)used.add(p.id);const st=p?p.st:"missed";
-  rt+=`<tr data-hl="${esc(g.id)}"><td>${esc(g.id)}</td><td>${esc(g.type)}</td><td>${p?esc(p.id):"–"}</td><td>${p?esc(p.type):"–"}</td><td class="num">${p&&p.conf!=null?(+p.conf).toFixed(2):"–"}</td><td class="num">${p&&p.iou!=null?p.iou.toFixed(2):"–"}</td><td><span class="pill ${st}">${st==="unscored"?"type not scored":st}</span></td></tr>`});
- m.rooms.filter(x=>!used.has(x.id)).forEach(p=>{rt+=`<tr><td>–</td><td>–</td><td>${esc(p.id)}</td><td>${esc(p.type)}</td><td class="num">${p.conf!=null?(+p.conf).toFixed(2):"–"}</td><td class="num">–</td><td><span class="pill extra">extra</span></td></tr>`});
+ const A=esc(NAME(ms.value)),Bn=b?esc(NAME(cs.value)):"";
+ let scores;
+ if(b){scores="<table class='cmp'><thead><tr><th>Metric</th><th>"+A+"</th><th>"+Bn+"</th><th>Difference</th></tr></thead><tbody>"+MAIN.map(k=>{const x=m.metrics[k],y=b.metrics[k];
+   let d="–",cls="";if(x!=null&&y!=null){const dv=x-y;d=(dv>0?"+":"")+(PCT.has(k)?Math.round(dv*100)+" pts":k.startsWith("n_")?dv:dv.toFixed(2));
+    const better=LOWER_BETTER.has(k)?dv<0:dv>0;cls=k.startsWith("n_")||dv===0?"":better?"pos":"neg"}
+   return `<tr><td>${k}</td><td class="num">${fmt(k,x)}</td><td class="num">${fmt(k,y)}</td><td class="num ${cls}">${d}</td></tr>`}).join("")+"</tbody></table>"}
+ else scores=`<div class="mgrid">${Object.entries(m.metrics).map(([k,v])=>`<div><span>${k}</span><span>${fmt(k,v)}</span></div>`).join("")}</div>`;
+ let rt=`<table><thead><tr><th rowspan="2">Ground truth</th><th rowspan="2">Type</th><th colspan="4" class="grp">${A}</th>${b?`<th colspan="4" class="grp">${Bn}</th>`:""}</tr><tr>`+
+  "<th>Type</th><th>Conf.</th><th>IoU</th><th>Result</th>".repeat(b?2:1)+"</tr></thead><tbody>";
+ r.gt.rooms.forEach(g=>{rt+=`<tr><td>${esc(g.id)}</td><td>${esc(g.type)}</td>${roomCells(m,g)}${b?roomCells(b,g):""}</tr>`});
  rt+="</tbody></table>";
- let et="<table><thead><tr><th>Ground-truth connection</th><th>Kind</th><th>In answer?</th></tr></thead><tbody>";
- r.gt.edges.forEach((e,i)=>{const st=m.gt_edge_st[i];et+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td><span class="pill ${st==="found"?"ok":"missed"}">${st}</span></td></tr>`});
+ const extras=(mm,lab)=>{const used=new Set(Object.values(mm.g2p)),ex=mm.rooms.filter(x=>!used.has(x.id));
+  return ex.length?`<p class="hint">${esc(lab)}: ${ex.length} extra room${ex.length>1?"s":""} with no match: ${ex.map(x=>esc(x.type)+conf(x)).join(", ")}</p>`:""};
+ let et=`<table><thead><tr><th>Ground-truth connection</th><th>Kind</th><th>${A}</th>${b?`<th>${Bn}</th>`:""}</tr></thead><tbody>`;
+ const pill=st=>`<span class="pill ${st==="found"?"ok":"missed"}">${st}</span>`;
+ r.gt.edges.forEach((e,i)=>{et+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td>${pill(m.gt_edge_st[i])}</td>${b?`<td>${pill(b.gt_edge_st[i])}</td>`:""}</tr>`});
  et+="</tbody></table>";
- let pt="<table><thead><tr><th>Answer connection</th><th>Kind</th><th>Matches</th><th>Kind right?</th></tr></thead><tbody>";
- m.edges.forEach(e=>{pt+=`<tr><td>${esc(e.a)} – ${esc(e.b)}</td><td>${e.kind}</td><td>${e.gt?`<span class="pill ok">${esc(e.gt.join(" – "))}</span>`:'<span class="pill wrong">no match</span>'}</td><td>${e.kind_ok==null?"–":e.kind_ok?"yes":'<span class="pill wrong">no</span>'}</td></tr>`});
- pt+="</tbody></table>";
- const others=DATA.models.filter(x=>x.slug!==ms.value&&r.models[x.slug]).map(x=>`<button data-m="${x.slug}">see ${esc(x.name)}</button>`).join(" ");
- $("#detail").innerHTML=`<h2>${r.split} image ${r.idx} <span class="hint">· ${esc(DATA.models.find(x=>x.slug===ms.value).name)}</span> ${others}</h2>
- <div class="meta">${r.difficulty} · ${r.style} style · ${r.n_rooms} rooms · ${r.n_edges} connections · ${r.n_floors} floor${r.n_floors>1?"s":""} · source ${esc(r.subset)} · plan ${esc(r.plan)} · ${m.tokens??"?"} tokens generated (${esc(m.finish??"?")})</div>
- <div class="toggles"><label><input type="checkbox" id="t-room" ${tg.r?"checked":""}> rooms</label><label><input type="checkbox" id="t-lab" ${tg.l?"checked":""}> labels</label><label><input type="checkbox" id="t-edge" ${tg.e?"checked":""}> connections</label><a href="${r.img}" target="_blank">open plain image</a></div>
- <div class="key">Rooms:<i style="background:var(--acc)"></i>found<i style="background:var(--good)"></i>✓ type right<i style="background:var(--bad)"></i>✗ type wrong<i class="d" style="border-color:var(--extra)"></i>+ extra<i class="d" style="border-color:var(--missed)"></i>− missed<i style="background:var(--neutral)"></i>type not scored (truth “unknown”) · Lines: blue matches, red wrong/missed; solid door, dashed open; square = to outside. Hover a shape for details.</div>
- <div class="panels"><div class="panel">${gtSvg}<div class="cap">Ground truth</div></div><div class="panel">${prSvg}<div class="cap">Answer</div></div></div>
- <h3>Scores</h3><div class="mgrid">${mg}</div>
- <h3>Rooms</h3>${rt}
- <h3>Connections</h3><details open><summary>Ground truth (${r.gt.edges.length})</summary>${et}</details><details open><summary>Answer (${m.edges.length})</summary>${pt}</details>
- <h3>Answer</h3><details><summary>As buildLang</summary><pre>${esc(m.bl)||"(nothing usable)"}</pre></details>
- <details ${m.metrics.cut_off?"open":""}><summary>Raw response (${m.raw.length.toLocaleString()} characters)</summary><pre>${esc(m.raw)}</pre></details>
+ const others=DATA.models.filter(x=>x.slug!==ms.value&&r.models[x.slug]).map(x=>`<button data-m="${x.slug}">make ${esc(x.name)} the main model</button>`).join(" ");
+ $("#detail").innerHTML=`<h2>${r.split} image ${r.idx} <span class="hint">· ${A}${b?" vs. "+Bn:""}</span></h2>
+ <div class="meta">${r.difficulty} · ${r.style} style · ${r.n_rooms} rooms · ${r.n_edges} connections · ${r.n_floors} floor${r.n_floors>1?"s":""} · source ${esc(r.subset)} · plan ${esc(r.plan)}${cs.value&&cs.value!==ms.value&&!b?` · <i>no ${esc(NAME(cs.value))} answer for this image (it was run on validation only)</i>`:""}${b&&b.fmt&&b.fmt!=="ok"?` · ${Bn} answer format: <b>${esc(b.fmt)}</b>`:""}</div>
+ <div class="toggles"><label><input type="checkbox" id="t-room" ${tg.r?"checked":""}> rooms</label><label><input type="checkbox" id="t-lab" ${tg.l?"checked":""}> labels</label><label><input type="checkbox" id="t-edge" ${tg.e?"checked":""}> connections</label><a href="${r.img}" target="_blank">open plain image</a> ${others}</div>
+ <div class="key">Rooms:<i style="background:var(--acc)"></i>ground truth${b?"":" found"}<i style="background:var(--good)"></i>✓ type right<i style="background:var(--bad)"></i>✗ type wrong<i class="d" style="border-color:var(--extra)"></i>+ extra<i class="d" style="border-color:var(--missed)"></i>− missed<i style="background:var(--neutral)"></i>type not scored (truth “unknown”) · Lines: blue matches, red wrong/missed; solid door, dashed open; square = to outside. Hover a shape for details.</div>
+ <div id="panels"></div>
+ <h3>Scores</h3>${scores}
+ <h3>Rooms</h3>${rt}${extras(m,NAME(ms.value))}${b?extras(b,NAME(cs.value)):""}
+ <h3>Connections</h3><details open><summary>Ground truth (${r.gt.edges.length})</summary>${et}</details>
+ <details><summary>${A}'s connections (${m.edges.length})</summary>${edgeTable(m)}</details>${b?`<details><summary>${Bn}'s connections (${b.edges.length})</summary>${edgeTable(b)}</details>`:""}
+ <h3>Answers</h3>${answerBlock(m,NAME(ms.value))}${b?answerBlock(b,NAME(cs.value)):""}
  <details><summary>Ground truth as buildLang</summary><pre>${esc(r.gt.bl)}</pre></details>`;
- ["#t-room","#t-lab","#t-edge"].forEach(id=>$(id).onchange=()=>_redraw(key));
- document.querySelectorAll("#detail button[data-m]").forEach(b=>b.onclick=()=>{ms.value=b.dataset.m;renderList();show(key)});
+ drawPanels(key);
+ ["#t-room","#t-lab","#t-edge"].forEach(id=>$(id).onchange=()=>drawPanels(key));
+ document.querySelectorAll("#detail button[data-m]").forEach(bt=>bt.onclick=()=>{const old=ms.value;ms.value=bt.dataset.m;if(cs.value===ms.value)cs.value=old;renderList();show(key)});
  location.hash=key;}
-function _redraw(key){const r=DATA.records.find(x=>x.key===key),m=M(r),p=document.querySelectorAll(".panel svg");
- if(!p.length)return;const conf=x=>x.conf!=null?" "+(+x.conf).toFixed(1):"";
- p[0].outerHTML=svg(r,r.gt.rooms,r.gt.edges,x=>x.type==="unknown"&&m.gt_room_st[x.id]==="found"?"unscored":m.gt_room_st[x.id],(e,i)=>m.gt_edge_st[i],(x,st)=>SYM[st]+x.type+(st==="missed"?" (missed)":""));
- if(!m.metrics.cut_off)document.querySelectorAll(".panel svg")[1].outerHTML=svg(r,m.rooms,m.edges,x=>x.st,e=>e.st,(x,st)=>SYM[st]+x.type+conf(x)+(st==="extra"?" (extra)":""));}
 document.querySelectorAll(".filters select,.filters input").forEach(el=>el.addEventListener("input",()=>{renderList();if(cur&&!view.find(r=>r.key===cur)){$("#detail").innerHTML='<div class="empty">Pick an image on the left.</div>';cur=null}else if(cur)show(cur)}));
-$("#f-reset").onclick=()=>{document.querySelectorAll(".filters select").forEach(s=>{if(s.id!=="f-model")s.value=""});document.querySelectorAll(".filters input").forEach(i=>i.value="");renderList()};
+$("#f-reset").onclick=()=>{document.querySelectorAll(".filters select").forEach(s=>{if(s.id!=="f-model"&&s.id!=="f-cmp")s.value=""});document.querySelectorAll(".filters input").forEach(i=>i.value="");renderList()};
 document.addEventListener("keydown",e=>{if(["INPUT","SELECT"].includes(document.activeElement.tagName))return;
  if(!["ArrowDown","ArrowUp","j","k"].includes(e.key))return;e.preventDefault();const i=view.findIndex(r=>r.key===cur),
  n=(e.key==="ArrowDown"||e.key==="j")?Math.min(view.length-1,i+1):Math.max(0,i-1);if(view[n])show(view[n].key)});

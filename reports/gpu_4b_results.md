@@ -2,7 +2,7 @@
 
 **Status:** trained and graded on 2026-12-30. Visual summary with examples: [gpu_4b_results.html](gpu_4b_results.html). Generate it with `python scripts/make_results_html.py`; the pictures go to `reports/gpu_4b_results/`, which is kept out of git.
 
-**Baseline pending.** The untrained model is still running on the validation set. When its answers are graded, the "before vs. after" section here and in the HTML gets filled in.
+**Baseline:** the untrained model was graded on the validation set on 2026-12-30; see "Before vs. after training" below. The statistics come from `python scripts/compare_models.py`, which writes `reports/compare_gpu4b_best_vs_gpu4b_base.json`. The per-image, side-by-side view is in [inspector.html](inspector.html).
 
 ## Summary
 
@@ -113,7 +113,68 @@ Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (l
 
 ## Before vs. after training
 
-*Pending: the untrained Qwen3.5-4B on the 60 validation images.* The earlier Mac run of the untrained model (`out_mlx_base.csv`) covered only 3 images, so it isn't a usable baseline.
+The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the 60 validation images (30 plans × 2 styles).
+
+**Training is what made the model able to do the task.** Before training it writes plausible JSON with valid room types, but it can't place rooms:
+- It matches 12 of 736 true rooms (1.6%), against 613 (83%) after training.
+- None of its 496 connections match.
+- For half of the true rooms, its closest room overlaps them by 6% or less.
+
+### Paired comparison (official, strict grading)
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 53% | 100% | +47 pts [+35, +58] | 28 / 32 / 0 | < 0.001 (exact McNemar) |
+| Room precision | 0.06 | 0.91 | +0.86 [+0.81, +0.90] | 59 / 0 / 1 | < 0.001 |
+| Room recall | 0.03 | 0.84 | +0.82 [+0.78, +0.86] | 60 / 0 / 0 | < 0.001 |
+| Rooms found (F1) | 0.03 | 0.87 | +0.84 [+0.81, +0.87] | 60 / 0 / 0 | < 0.001 |
+| Room shape overlap (IoU), n = 11 | 0.59 | 0.90 | +0.32 [+0.26, +0.36] | 11 / 0 / 0 | 0.002 |
+| Room type correct, n = 11 | 45% | 88% | +42 pts [+12, +72] | 6 / 4 / 1 | 0.031 |
+| Connections (F1) | 0.00 | 0.67 | +0.67 [+0.60, +0.74] | 59 / 1 / 0 | < 0.001 |
+
+- **Door vs. open, direction and neighbour order can't be compared.** They need matched connections, and the untrained model has none.
+- **Effect sizes** (matched-pairs rank-biserial correlation) are 1.00 for every metric except room type, which is 0.93.
+
+**How it was computed:**
+- **Pairing:** each image gives one difference, trained minus untrained.
+- **Tests:** a two-sided Wilcoxon signed-rank test on per-image scores, and an exact McNemar test for valid JSON (a yes/no outcome).
+- **Multiple comparisons:** Holm correction across the 7 tested metrics.
+- **Confidence intervals:** a bootstrap of the mean difference, 10,000 resamples. It resamples *plans*, not images, because each plan appears in both styles.
+- **Small-n metrics:** shape overlap and room type exist only where a room was matched. They're compared on the 11 images where both models matched at least one room, so treat them as indicative.
+
+**Caveats:**
+- **Validation loss chose the checkpoint.** The lowest loss was at the final step, so the choice changed nothing here. Still, for the trained model these images aren't held out the way the test set is.
+- **No test-set comparison.** The untrained model was run on validation only.
+
+### How much of the gap is formatting?
+
+Almost half of the untrained answers fail on format:
+
+| Untrained answer format | Images |
+|---|---|
+| Well-formed | 27 |
+| Bare list of rooms, without the `{"rooms": ...}` wrapper | 22 |
+| Polygons as flat number lists instead of `[x, y]` pairs | 8 |
+| Invalid JSON syntax | 2 |
+| Cut off at 6,500 tokens | 1 |
+
+I re-graded after repairing the two fixable mistakes: wrapping bare lists, and pairing up flat coordinates.
+- **Valid answers:** up from 53% to 95%.
+- **Room F1:** only from 0.03 to 0.07, which is 32 of 736 rooms.
+- **Connection F1:** only from 0.00 to 0.01.
+
+So the gap is about reading the plan, not the output format. Even after the repair, the trained model has the higher room F1 on all 60 images, and the higher connection F1 on 59 (one tie); p < 0.001 for both. This "lenient" grade is a sensitivity check only; the strict grade stays the official one. All 60 trained answers were well-formed.
+
+### By plan size and style (untrained → trained)
+
+| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
+|---|---|---|---|---|
+| small | clean | 30% → 100% | 0.00 → 0.88 | 0.00 → 0.66 |
+| small | original | 70% → 100% | 0.11 → 0.93 | 0.00 → 0.80 |
+| medium | clean | 50% → 100% | 0.02 → 0.85 | 0.00 → 0.66 |
+| medium | original | 70% → 100% | 0.04 → 0.87 | 0.00 → 0.73 |
+| large | clean | 70% → 100% | 0.01 → 0.87 | 0.00 → 0.65 |
+| large | original | 30% → 100% | 0.01 → 0.83 | 0.00 → 0.53 |
 
 ## Possible next steps (not started; each needs your go-ahead)
 
@@ -134,6 +195,8 @@ All under `runs/`, which is kept out of git.
   - `rooms_*.csv`: per room.
   - `cutoff_*.csv`: the cut-off answers (test only).
   - `pred_*/`: predicted graphs as JSON and buildLang.
+- **Untrained model:** `runs/val/*_gpu4b_base.*`, plus the format-repaired re-grade in `runs/val/*_gpu4b_base_lenient.*`.
 - **Regrade:** `python scripts/run_benchmark.py grade --out runs/test --model gpu4b_best`.
+- **Rebuild the pages:** `python scripts/compare_models.py && python scripts/make_results_html.py && python scripts/make_inspector_html.py`.
 
 Data: CubiCasa5K (Kalervo et al., 2019), CC BY-NC 4.0, research use only.
