@@ -1,7 +1,9 @@
 """LoRA fine-tuning of Qwen3.5 (4B or 2B) on floor-plan -> JSON records, on one NVIDIA GPU.
 
 Written for small cards (RTX 3080, 10 GB):
-  * --quant4 loads the language model in 4-bit NF4 (QLoRA); the vision tower and embeddings stay bf16
+  * --quant4 loads the model in 4-bit NF4 (QLoRA); embeddings and lm_head stay bf16. Note: the vision tower is
+    quantized too: llm_int8_skip_modules=["visual"] does not match "model.visual.*" in transformers 5.27
+    (names match from the start or as a suffix). All released runs were trained and evaluated this way.
   * gradient checkpointing on the language model
   * the loss is computed in chunks over answer tokens only, so the full (sequence x 248k vocab)
     logits tensor is never built; this is what lets ~6k-token examples fit
