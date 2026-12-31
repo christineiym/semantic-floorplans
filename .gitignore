@@ -14,3 +14,4 @@ transfer/gpu/.venv/
 transfer/gpu/probe_data/
 transfer/gpu/probe_results.json
 transfer/gpu/probe_summary.txt
+reports/gpu_4b_results/
