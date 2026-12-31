@@ -17,21 +17,23 @@
   1. **Room types on clean renders.** It gets 62% right there, against 91% on original drawings. When it's wrong it usually still reports high confidence.
   2. **Large plans (14+ rooms).** Room F1 is about 0.78 and connection F1 about 0.55.
   3. **Looping.** 3 of 150 test answers (2%) repeated the same coordinates until they hit the 6,500-token limit, and score zero.
-- **Training is what made this possible.** On the same 150 held-out test images, the untrained model matches 43 of 1,824 rooms (2.4%; room F1 0.04) and 6 connections (F1 0.003), and only 65% of its answers are in the required format. The trained model finds more rooms on 147 of 150 images and fewer on none (paired Wilcoxon, p < 0.001).
+- **Training is what made this possible.** On the same 150 held-out test images, the untrained model matches only 79 of 1,824 rooms (4.3%; room F1 0.07) and 14 connections (F1 0.008), even after its formatting mistakes are repaired. The trained model finds more rooms on 146 of 150 images and fewer on none (paired Wilcoxon, p < 0.001).
 
-**Held-out scores only (test set, 150 images).** Neither model was trained on these images or tuned with them, so these are the numbers to quote:
+**Held-out scores only (test set, 150 images).** Neither model was trained on these images or tuned with them, so these are the numbers to quote. The untrained answers are **format repaired**: two mechanical fixes before grading (a bare list of rooms is wrapped as `{"rooms": [...]}`, and flat coordinate lists are paired into points). This measures understanding of the plan rather than following the output format; the trained model's answers need no repair.
 
-| Metric | Untrained | Trained |
+| Metric | Untrained (format repaired) | Trained |
 |---|---|---|
-| Valid JSON answer | 65% | 98% |
+| Valid JSON answer | 93% | 98% |
 | Cut off (scored 0) | 8 (5%) | 3 (2%) |
-| Rooms found (F1) | 0.04 | 0.85 |
-| Room shape overlap (mean IoU of matched rooms) | 0.60† | 0.90 |
-| Room type correct | 33%† | 79% |
-| Connections (F1) | 0.003 | 0.66 |
-| Door vs. open / side direction / neighbour order correct | 50% / 60% / –† | 98% / 98% / 99% |
+| Rooms found (F1) | 0.07 | 0.85 |
+| Room shape overlap (mean IoU of matched rooms) | 0.61† | 0.90 |
+| Room type correct | 29%† | 79% |
+| Connections (F1) | 0.008 | 0.66 |
+| Door vs. open / side direction / neighbour order correct | 60% / 75% / –† | 98% / 98% / 99% |
 
-† The untrained model's overlap, type and connection-detail scores come only from the few rooms (43) and connections (6) it matched, so they aren't comparable to the trained model's.
+† The untrained model's overlap, type and connection-detail scores come only from the few rooms (79) and connections (14) it matched, so they aren't comparable to the trained model's.
+
+Graded strictly instead (answers exactly as written), the untrained model has 65% valid answers, room F1 0.04 (43 rooms) and connection F1 0.003 (6 connections); see "Strict grading" under "Before vs. after training".
 
 ## Training run
 
@@ -135,14 +137,64 @@ Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (l
 
 ## Before vs. after training
 
-The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit. The main comparison is on the **150 held-out test images** (75 plans × 2 styles), which neither model saw or was tuned on. The earlier comparison on the 60 validation images, which aren't held out for the trained model, is kept below for reference; it tells the same story.
+The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit. The main comparison is on the **150 held-out test images** (75 plans × 2 styles), which neither model saw or was tuned on. The comparison on the 60 validation images, which aren't held out for the trained model, is kept at the end for reference; it tells the same story.
 
-**Training is what made the model able to do the task.** Before training it writes plausible JSON with valid room types, but it can't place rooms:
-- It matches 43 of 1,824 true rooms (2.4%), against 1,430 (78%) after training.
-- 6 of its 1,445 connections match (the trained model: 1,105 of 1,614).
-- Even after repairing its format, for half of the true rooms its closest room overlaps them by 9% or less.
+**The main tables grade the untrained answers after a format repair**, because the question is whether the model understands the plan, not whether it follows the output format. Two mechanical fixes are applied before grading: a bare list of rooms is wrapped as `{"rooms": [...]}`, and polygons written as flat number lists are paired up into `[x, y]` points. Nothing else changes. The trained model's answers need no repair (its 3 cut-off answers still score zero). The strict grade, with every answer graded exactly as written, follows in its own table.
 
-### Paired comparison on test (official, strict grading)
+**Training is what made the model able to do the task.** Even with its format repaired, the untrained model writes plausible rooms with sensible types but can't place them:
+- It matches 79 of 1,824 true rooms (4.3%), against 1,430 (78%) after training.
+- 14 of its 2,541 connections match (the trained model: 1,105 of 1,614).
+- For half of the true rooms, its closest room overlaps them by 9% or less.
+
+### Paired comparison on test (format repaired)
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 93% | 98% | +5 pts [+1, +9] | 9 / 139 / 2 | 0.13 (exact McNemar) |
+| Room precision | 0.09 | 0.88 | +0.79 [+0.74, +0.83] | 146 / 4 / 0 | < 0.001 |
+| Room recall | 0.06 | 0.82 | +0.76 [+0.72, +0.81] | 145 / 5 / 0 | < 0.001 |
+| Rooms found (F1) | 0.07 | 0.85 | +0.78 [+0.73, +0.81] | 146 / 4 / 0 | < 0.001 |
+| Room shape overlap (IoU), n = 48 | 0.61 | 0.91 | +0.30 [+0.27, +0.33] | 48 / 0 / 0 | < 0.001 |
+| Room type correct, n = 41 | 29% | 69% | +41 pts [+27, +54] | 31 / 3 / 7 | < 0.001 |
+| Connections (F1) | 0.008 | 0.66 | +0.65 [+0.59, +0.70] | 145 / 5 / 0 | < 0.001 |
+| Door vs. open correct, n = 10 | 60% | 99% | +39 pts [+15, +64] | 6 / 4 / 0 | 0.094 |
+| Side direction correct, n = 10 | 75% | 99% | +24 pts [+2, +51] | 4 / 6 / 0 | 0.13 |
+
+- **Valid JSON is no longer significantly different** once the format is repaired (93% vs. 98%). The rest of the gap is unchanged: it's about content.
+- **The 4 room-F1 ties:** 3 are the trained model's cut-off answers, where both models score zero. The fourth is test image 26, a small plan where both score 0.67.
+- **Door vs. open and direction** can only be compared on the 10 images where the untrained model matched any connection; too few for a firm conclusion. Neighbour order can't be compared at all.
+- **Effect sizes** (matched-pairs rank-biserial correlation) are 1.00 for every room and connection metric, 0.81 for room type and 0.64 for valid JSON.
+
+**How it was computed:**
+- **Pairing:** each image gives one difference, trained minus untrained.
+- **Tests:** a two-sided Wilcoxon signed-rank test on per-image scores, and an exact McNemar test for valid JSON (a yes/no outcome).
+- **Multiple comparisons:** Holm correction across the tested metrics in each table.
+- **Confidence intervals:** a bootstrap of the mean difference, 10,000 resamples. It resamples *plans*, not images, because each plan appears in both styles.
+- **Small-n metrics:** shape overlap and room type exist only where a room was matched, so they're compared on the images where both models matched at least one room (48 and 41). Treat them as indicative.
+
+### By plan size and style, test (format repaired; untrained → trained)
+
+| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
+|---|---|---|---|---|
+| small | clean | 96% → 100% | 0.14 → 0.87 | 0.01 → 0.69 |
+| small | original | 100% → 100% | 0.12 → 0.85 | 0.02 → 0.68 |
+| medium | clean | 92% → 100% | 0.05 → 0.89 | 0.01 → 0.71 |
+| medium | original | 92% → 100% | 0.04 → 0.90 | 0.00 → 0.76 |
+| large | clean | 92% → 92% | 0.04 → 0.77 | 0.00 → 0.55 |
+| large | original | 88% → 96% | 0.03 → 0.78 | 0.01 → 0.55 |
+
+### Strict grading on test (answers graded exactly as written)
+
+Without the repair, 67 of 150 untrained answers (45%) fail on format or never finish:
+
+| Untrained answer format | Images |
+|---|---|
+| Well-formed | 83 |
+| Bare list of rooms, without the `{"rooms": ...}` wrapper | 38 |
+| Polygons as flat number lists instead of `[x, y]` pairs | 21 |
+| Cut off at 6,500 tokens | 8 |
+
+Graded strictly, the untrained model matches 43 of 1,824 rooms (2.4%) and 6 of its 1,445 connections:
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
@@ -156,36 +208,7 @@ The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,5
 | Door vs. open correct, n = 5 | 50% | 100% | +50 pts [+10, +90] | 3 / 2 / 0 | 0.50 |
 | Side direction correct, n = 5 | 60% | 99% | +39 pts [+0, +79] | 2 / 3 / 0 | 0.50 |
 
-- **The "same" images are mostly ties at zero.** The 3 room-F1 ties are the trained model's 3 cut-off answers, where both score 0.
-- **Door vs. open and direction** can only be compared on the 5 images where the untrained model matched any connection; too few to test. Neighbour order can't be compared at all.
-- **Effect sizes** (matched-pairs rank-biserial correlation) are 1.00 for every room and connection metric, 0.93 for valid JSON and 0.75 for room type.
-
-**How it was computed:**
-- **Pairing:** each image gives one difference, trained minus untrained.
-- **Tests:** a two-sided Wilcoxon signed-rank test on per-image scores, and an exact McNemar test for valid JSON (a yes/no outcome).
-- **Multiple comparisons:** Holm correction across the tested metrics.
-- **Confidence intervals:** a bootstrap of the mean difference, 10,000 resamples. It resamples *plans*, not images, because each plan appears in both styles.
-- **Small-n metrics:** shape overlap and room type exist only where a room was matched, so they're compared on the images where both models matched at least one room (31 and 26). Treat them as indicative.
-
-### How much of the gap is formatting? (test)
-
-67 of 150 untrained answers (45%) fail on format or never finish:
-
-| Untrained answer format | Images |
-|---|---|
-| Well-formed | 83 |
-| Bare list of rooms, without the `{"rooms": ...}` wrapper | 38 |
-| Polygons as flat number lists instead of `[x, y]` pairs | 21 |
-| Cut off at 6,500 tokens | 8 |
-
-I re-graded after repairing the two fixable mistakes: wrapping bare lists, and pairing up flat coordinates.
-- **Valid answers:** up from 65% to 93%.
-- **Room F1:** only from 0.04 to 0.07, which is 79 of 1,824 rooms.
-- **Connection F1:** only from 0.003 to 0.008.
-
-So the gap is about reading the plan, not the output format. Even after the repair, the trained model has the higher room F1 on 146 of 150 images and the higher connection F1 on 145 (the rest are ties); p < 0.001 for both. This "lenient" grade is a sensitivity check only; the strict grade stays the official one. All 147 finished trained answers were well-formed.
-
-### By plan size and style, test (untrained → trained)
+Strictly graded by size and style (untrained → trained):
 
 | Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
 |---|---|---|---|---|
@@ -196,9 +219,32 @@ So the gap is about reading the plan, not the output format. Even after the repa
 | large | clean | 80% → 92% | 0.03 → 0.77 | 0.00 → 0.55 |
 | large | original | 44% → 96% | 0.02 → 0.78 | 0.00 → 0.55 |
 
-### For reference: the same comparison on validation (not held out*)
+### For reference: validation (not held out*)
 
-On the 60 validation images the untrained model matches 12 of 736 rooms (1.6%) against 613 (83%) after training, and none of its 496 connections match. Validation loss chose the trained model's checkpoint (the final step won, so the choice changed nothing), which is why test above is the main comparison.
+On the 60 validation images, validation loss chose the trained model's checkpoint (the final step won, so the choice changed nothing), which is why test above is the main comparison.
+
+**Format repaired:** the untrained model matches 32 of 736 rooms (4.3%) against 613 (83%) after training, and 7 of its 1,005 connections.
+
+| Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
+|---|---|---|---|---|---|
+| Valid JSON answer | 95% | 100% | +5 pts [+0, +12] | 3 / 57 / 0 | 0.50 (exact McNemar) |
+| Room precision | 0.09 | 0.91 | +0.82 [+0.79, +0.85] | 60 / 0 / 0 | < 0.001 |
+| Room recall | 0.06 | 0.84 | +0.78 [+0.74, +0.82] | 60 / 0 / 0 | < 0.001 |
+| Rooms found (F1) | 0.07 | 0.87 | +0.80 [+0.77, +0.83] | 60 / 0 / 0 | < 0.001 |
+| Room shape overlap (IoU), n = 24 | 0.60 | 0.91 | +0.31 [+0.28, +0.34] | 24 / 0 / 0 | < 0.001 |
+| Room type correct, n = 24 | 28% | 75% | +46 pts [+29, +62] | 18 / 4 / 2 | 0.001 |
+| Connections (F1) | 0.007 | 0.67 | +0.67 [+0.59, +0.74] | 59 / 1 / 0 | < 0.001 |
+
+| Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
+|---|---|---|---|---|
+| small | clean | 90% → 100% | 0.06 → 0.88 | 0.00 → 0.66 |
+| small | original | 100% → 100% | 0.15 → 0.93 | 0.00 → 0.80 |
+| medium | clean | 100% → 100% | 0.09 → 0.85 | 0.02 → 0.66 |
+| medium | original | 90% → 100% | 0.07 → 0.87 | 0.01 → 0.73 |
+| large | clean | 90% → 100% | 0.01 → 0.87 | 0.00 → 0.65 |
+| large | original | 100% → 100% | 0.05 → 0.83 | 0.01 → 0.53 |
+
+**Strict:** untrained answer formats were 27 well-formed, 22 bare lists, 8 flat polygons, 2 invalid JSON, 1 cut off. It matches 12 of 736 rooms (1.6%), and none of its 496 connections.
 
 | Metric | Untrained | Trained | Difference [95% CI] | Images better / same / worse | p (Holm) |
 |---|---|---|---|---|---|
@@ -209,8 +255,6 @@ On the 60 validation images the untrained model matches 12 of 736 rooms (1.6%) a
 | Room shape overlap (IoU), n = 11 | 0.59 | 0.90 | +0.32 [+0.26, +0.36] | 11 / 0 / 0 | 0.002 |
 | Room type correct, n = 11 | 45% | 88% | +42 pts [+12, +72] | 6 / 4 / 1 | 0.031 |
 | Connections (F1) | 0.00 | 0.67 | +0.67 [+0.60, +0.74] | 59 / 1 / 0 | < 0.001 |
-
-Untrained answer formats on validation: 27 well-formed, 22 bare lists, 8 flat polygons, 2 invalid JSON, 1 cut off. After the format repair: 95% valid, room F1 0.07 (32 of 736 rooms), connection F1 0.01.
 
 | Difficulty | Style | Valid JSON | Room F1 | Connection F1 |
 |---|---|---|---|---|

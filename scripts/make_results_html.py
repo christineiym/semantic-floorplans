@@ -497,14 +497,19 @@ def results_section(slug, base=None):
     allv = sv[(sv.difficulty == "all")].iloc[0].to_dict()
     allt = stt[(stt.difficulty == "all")].iloc[0].to_dict()
     cols = [("Trained", allt)]
-    bt = summary_rows("test", base) if base else None
+    bt = summary_rows("test", f"{base}_lenient") if base else None
+    bst = summary_rows("test", base) if base else None
     if bt is not None:
-        cols = [("Untrained", bt[bt.difficulty == "all"].iloc[0].to_dict())] + cols
+        cols = [("Untrained (format repaired)", bt[bt.difficulty == "all"].iloc[0].to_dict())] + cols
     tbl = ('<h3>Held-out scores only (test set, 150 images)</h3>'
            '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote.</p>'
            + metric_table(cols, METRICS, "Metric (test, held out)") +
            ('<p class="note">The untrained model\'s type, door/open and direction scores come only from the few rooms and connections it matched '
-            '(see section 4), so they are not comparable to the trained model\'s.</p>' if bt is not None else '') +
+            '(see section 4), so they are not comparable to the trained model\'s. “Format repaired” means two mechanical fixes to the '
+            'untrained answers before grading (see section 4).</p>' if bt is not None else '') +
+           ('<details><summary>The same table with the untrained model graded strictly (answers exactly as written)</summary>'
+            + metric_table([("Untrained (strict)", bst[bst.difficulty == "all"].iloc[0].to_dict()), ("Trained", allt)], METRICS,
+                           "Metric (test, held out)") + '</details>' if bst is not None else '') +
            '<details><summary>Trained model on the validation images too (not held out)</summary>'
            + metric_table([("Validation (60, not held out*)", allv), ("Test (150, held out)", allt)], METRICS,
                           "Metric (trained model)") + HELD_NOTE + '</details>')
@@ -628,49 +633,58 @@ def median_best_iou(split, slug):
 SPLIT_NAME = {"test": "test", "val": "validation"}
 
 
+def strata_table(strata):
+    rows = "".join(
+        f"<tr><td>{s['difficulty']}</td><td>{s['style']}</td><td class='num'>{s['n']}</td>"
+        f"<td class='num'>{fmt(s['parse_ok_b'], 'parse_ok')} → {fmt(s['parse_ok_a'], 'parse_ok')}</td>"
+        f"<td class='num'>{fmt(s['room_f1_b'])} → {fmt(s['room_f1_a'])}</td>"
+        f"<td class='num'>{fmt(s['edge_f1_b'])} → {fmt(s['edge_f1_a'])}</td></tr>"
+        for s in sorted(strata, key=lambda s: (["small", "medium", "large"].index(s["difficulty"]), s["style"])))
+    return ("<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th>"
+            f"<th>Connections F1</th></tr></thead><tbody>{rows}</tbody></table>")
+
+
 def compare_block(cmp_, base):
-    """Chart, paired tests, format breakdown and strata for one split's comparison."""
+    """Format-repaired comparison first (the test of understanding), then the strict grade, for one split."""
     split = cmp_["split"]
+    nm = SPLIT_NAME[split]
     S, L = cmp_["strict"], cmp_["lenient"]
-    byname = {r["metric"]: r for r in S["rows"]}
+    sname = {r["metric"]: r for r in S["rows"]}
     lname = {r["metric"]: r for r in L["rows"]}
     vals = {}
     keys = [("parse_ok", "Valid JSON"), ("room_f1", "Rooms F1"), ("type_acc", "Types*"), ("edge_f1", "Conn. F1")]
     for m, lab in keys:
-        vals[(lab, "untrained")] = byname[m]["mean_b"]
-        vals[(lab, "trained")] = byname[m]["mean_a"]
+        vals[(lab, "untrained")] = lname[m]["mean_b"]
+        vals[(lab, "trained")] = lname[m]["mean_a"]
     chart = grouped_bars([lab for _, lab in keys], [("untrained", "var(--series-3)"), ("trained", "var(--series-1)")],
                          vals, fmtv=lambda v: f"{v:.1f}")
     fb = cmp_["format_b"]
     nb = sum(fb.values())
     fmt_rows = "".join(f"<tr><td>{esc(k)}</td><td class='num'>{v}</td></tr>" for k, v in
                        sorted(fb.items(), key=lambda kv: -kv[1]))
-    pbl = L["pooled"]["b"]
+    psb = S["pooled"]["b"]
     n_cut_a = cmp_["format_a"].get("cut off", 0)
-    strata = "".join(
-        f"<tr><td>{s['difficulty']}</td><td>{s['style']}</td><td class='num'>{s['n']}</td>"
-        f"<td class='num'>{fmt(s['parse_ok_b'], 'parse_ok')} → {fmt(s['parse_ok_a'], 'parse_ok')}</td>"
-        f"<td class='num'>{fmt(s['room_f1_b'])} → {fmt(s['room_f1_a'])}</td>"
-        f"<td class='num'>{fmt(s['edge_f1_b'])} → {fmt(s['edge_f1_a'])}</td></tr>"
-        for s in sorted(S["strata"], key=lambda s: (["small", "medium", "large"].index(s["difficulty"]), s["style"])))
     n_ok = fb.get("ok", 0)
-    return f"""<div class="legend"><span><i style="background:var(--series-3)"></i>untrained</span><span><i style="background:var(--series-1)"></i>trained</span></div>
+    return f"""<div class="legend"><span><i style="background:var(--series-3)"></i>untrained (format repaired)</span><span><i style="background:var(--series-1)"></i>trained</span></div>
 <div class="wide">{chart}</div>
-<p class="note">Means over all {S['n_images']} {SPLIT_NAME[split]} images; *room types are scored only on images where a room was matched
-({byname['type_acc']['n_b']} for the untrained model).</p>
-<h3>Paired comparison, {SPLIT_NAME[split]} set (official, strict grading)</h3>
-{compare_table(S['rows'], fmt)}
-<h3>How much is just formatting? ({SPLIT_NAME[split]})</h3>
-<p>Only {n_ok} of {nb} untrained answers were well-formed; the rest failed on format or never finished:</p>
+<p class="note">Means over all {L['n_images']} {nm} images, untrained answers format-repaired; *room types are scored only on images where a room
+was matched ({lname['type_acc']['n_b']} for the untrained model).</p>
+<h3>Paired comparison, {nm} set (format repaired)</h3>
+<p>Before grading, the untrained answers get two mechanical repairs: a bare list of rooms is wrapped as <code>{{"rooms": [...]}}</code>, and
+polygons written as flat number lists are paired up into points. Nothing else changes, so this measures whether the model understood the plan,
+not whether it followed the output format. The trained model's answers need no repair{"" if n_cut_a == 0 else f" ({n_cut_a} were cut off and still score 0)"}.</p>
+{compare_table(L['rows'], fmt)}
+<h3>By plan size and style, {nm} (format repaired; untrained → trained)</h3>
+{strata_table(L['strata'])}
+<h3>Strict grading, {nm} set (answers graded exactly as written)</h3>
+<p>Only {n_ok} of {nb} untrained answers were well-formed as written; the rest failed on format or never finished:</p>
 <table><thead><tr><th>Untrained answer format</th><th>Images</th></tr></thead><tbody>{fmt_rows}</tbody></table>
-<p>Re-grading after repairing the two fixable mistakes (wrapping a bare list as <code>{{"rooms": [...]}}</code>, pairing up flat
-coordinate lists) raises the untrained model to {fmt(lname['parse_ok']['mean_b'], 'parse_ok')} valid answers, but room F1 only from
-{fmt(byname['room_f1']['mean_b'])} to {fmt(lname['room_f1']['mean_b'])} ({pbl['matched']} of {pbl['gt_rooms']} rooms) and connection F1 to
-{fmt(lname['edge_f1']['mean_b'])}. The gap is about understanding the plan, not the output format.
-{"All trained answers were well-formed." if n_cut_a == 0 else f"All finished trained answers were well-formed ({n_cut_a} were cut off)."}</p>
-<details><summary>Paired comparison against the format-repaired untrained answers ({SPLIT_NAME[split]})</summary>{compare_table(L['rows'], fmt)}</details>
-<h3>By plan size and style, {SPLIT_NAME[split]} (untrained → trained)</h3>
-<table><thead><tr><th>Difficulty</th><th>Style</th><th>n</th><th>Valid JSON</th><th>Rooms F1</th><th>Connections F1</th></tr></thead><tbody>{strata}</tbody></table>"""
+<p>Graded strictly, the untrained model gives a usable answer {fmt(sname['parse_ok']['mean_b'], 'parse_ok')} of the time (repaired:
+{fmt(lname['parse_ok']['mean_b'], 'parse_ok')}), and its room F1 drops from {fmt(lname['room_f1']['mean_b'])} to {fmt(sname['room_f1']['mean_b'])}
+({psb['matched']} of {psb['gt_rooms']:,} rooms) and connection F1 from {fmt(lname['edge_f1']['mean_b'])} to {fmt(sname['edge_f1']['mean_b'])}.
+Either way the gap to the trained model is almost entirely about reading the plan, not the format.</p>
+{compare_table(S['rows'], fmt)}
+<details><summary>By plan size and style, {nm} (strict; untrained → trained)</summary>{strata_table(S['strata'])}</details>"""
 
 
 def base_section(slug, base):
@@ -680,11 +694,11 @@ def base_section(slug, base):
         return """<section id="baseline"><h2>4. Before vs. after training</h2>
 <div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B has not been graded yet.</div></section>"""
     main = T or V
-    S = main["strict"]
+    S = main["lenient"]
     split = main["split"]
     pa, pb = S["pooled"]["a"], S["pooled"]["b"]
     med = median_best_iou(split, f"{base}_lenient")
-    med_txt = (f" Even after repairing its format, for half of the true rooms its closest room overlaps them by "
+    med_txt = (f" For half of the true rooms, its closest room overlaps them by "
                f"{100 * med:.0f}% or less.") if med is not None else ""
     held = ('<span class="ho">held out</span> Neither model saw these images in training or used them to choose settings.'
             if split == "test" else
@@ -696,8 +710,8 @@ def base_section(slug, base):
     return f"""<section id="baseline"><h2>4. Before vs. after training</h2>
 <p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
 {S['n_images']} {SPLIT_NAME[split]} images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
-cannot do the task and one that mostly can.</strong> The untrained model writes plausible-looking JSON with sensible room
-types, but it cannot place rooms: of {pb['gt_rooms']:,} true rooms it matches {pb['matched']} ({100 * pb['matched'] / pb['gt_rooms']:.1f}%), against
+cannot do the task and one that mostly can.</strong> Even with its formatting mistakes repaired, the untrained model writes
+plausible-looking rooms with sensible types but cannot place them: of {pb['gt_rooms']:,} true rooms it matches {pb['matched']} ({100 * pb['matched'] / pb['gt_rooms']:.1f}%), against
 {pa['matched']:,} ({100 * pa['matched'] / pa['gt_rooms']:.0f}%) after training, and {pb['edge_tp']} of its {pb['pred_edges']:,} connections match.{med_txt}</p>
 <p class="note">{held}</p>
 {compare_block(main, base)}
@@ -706,6 +720,8 @@ types, but it cannot place rooms: of {pb['gt_rooms']:,} true rooms it matches {p
 <li><strong>Paired:</strong> both models answered the same images, so each image gives one difference (trained minus untrained).</li>
 <li><strong>Test:</strong> Wilcoxon signed-rank on per-image scores (no normality assumption); exact McNemar test for the yes/no
 “valid JSON” outcome. Two-sided. p-values are Holm-corrected across the metrics in each table.</li>
+<li><strong>Format repair:</strong> the main tables grade the untrained answers after two mechanical fixes (bare list → wrapped; flat
+coordinates → points). The strict tables grade every answer exactly as written; that is the stricter, format-sensitive view.</li>
 <li><strong>95% CI:</strong> bootstrap of the mean difference, {main['bootstrap']:,} resamples, resampling <em>plans</em> rather than images,
 because each plan appears twice (original and clean) and the two are not independent.</li>
 <li><strong>Effect size:</strong> matched-pairs rank-biserial correlation, from −1 (untrained always better) to +1 (trained always better).</li>
@@ -755,15 +771,16 @@ def examples_section(slug, base):
         if have_base:
             gb_row = bs["graded"].set_index("img_index").loc[idx]
             cat = (bs["cmp"] or {}).get("format_b_by_id", {}).get(str(idx), "ok")
-            if bs["graded_l"] is not None and gb_row["n_pred_rooms"] == 0 and cat not in ("ok", "cut off"):
+            if bs["graded_l"] is not None and cat not in ("ok", "cut off"):
                 _, fn_b, _ = example_figures(split, idx, f"{base}_lenient", "base", bs["rooms_l"])
-                cap = f"Untrained model's answer, format repaired for display (strict grade: no usable answer: {cat})"
+                cap = f"Untrained model's answer, format repaired (as written: {cat})"
+                mrow.insert(0, ("Untrained (strict)", gb_row))
                 mrow.insert(0, ("Untrained (format repaired)", bs["graded_l"].set_index("img_index").loc[idx]))
             else:
                 _, fn_b, _ = example_figures(split, idx, base, "base", bs["rooms"])
                 cap = "Untrained model's answer" + (f" ({cat})" if cat != "ok" else "")
+                mrow.insert(0, ("Untrained", gb_row))
             panels.append((fn_b, cap))
-            mrow.insert(0, ("Untrained", gb_row))
         img_fn = f"{split}_{idx:05d}_input.jpg"
         im = Image.open(os.path.join(ROOT, "runs", split, "images", f"{idx:05d}.png")).convert("RGB")
         im.thumbnail((720, 720))
@@ -875,13 +892,15 @@ def main():
     have_base = summary_rows("val", a.base) is not None
     cmp_ = load_compare(a.slug, a.base, "test") or load_compare(a.slug, a.base, "val")
     if cmp_:
-        pb = cmp_["strict"]["pooled"]["b"]
-        rf = {r["metric"]: r for r in cmp_["strict"]["rows"]}
+        pb = cmp_["lenient"]["pooled"]["b"]
+        rf = {r["metric"]: r for r in cmp_["lenient"]["rows"]}
+        rs = {r["metric"]: r for r in cmp_["strict"]["rows"]}
         n = cmp_["strict"]["n_images"]
         where = "the same held-out test images" if cmp_["split"] == "test" else "validation images, not held out for the trained model"
-        base_line = (f"<br><strong>Before training</strong> ({where}), the same model found {100 * pb['matched'] / pb['gt_rooms']:.1f}% of rooms "
+        base_line = (f"<br><strong>Before training</strong> ({where}), even with its formatting mistakes repaired, the same model found only "
+                     f"{100 * pb['matched'] / pb['gt_rooms']:.1f}% of rooms "
                      f"(room F1 {rf['room_f1']['mean_b']:.2f} vs. {rf['room_f1']['mean_a']:.2f} after; connection F1 {rf['edge_f1']['mean_b']:.3f} vs. "
-                     f"{rf['edge_f1']['mean_a']:.2f}), and only {100 * rf['parse_ok']['mean_b']:.0f}% of its answers were in the required format. "
+                     f"{rf['edge_f1']['mean_a']:.2f}). Graded strictly, only {100 * rs['parse_ok']['mean_b']:.0f}% of its answers were in the required format. "
                      f"The trained model found more rooms on {rf['room_f1']['wins']} of {n} images and fewer on none "
                      f"({rf['room_f1']['ties']} ties; paired Wilcoxon, p &lt; 0.001).")
     else:

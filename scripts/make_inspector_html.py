@@ -22,7 +22,7 @@ from make_results_html import edges_of, ext_point, load_task, rep_point  # noqa:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "reports", "inspector.html")
-MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base", "Untrained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired")]
+MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired"), ("gpu4b_base", "Untrained 4B, strict")]
 VAL_USED = {"gpu4b_best"}  # models whose checkpoint was chosen by loss on the validation images
 METRIC_COLS = ["parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", "type_acc", "type_brier",
                "type_conf_mean", "edge_precision", "edge_recall", "edge_f1", "edge_kind_acc", "dir_acc", "dir_acc_45",
