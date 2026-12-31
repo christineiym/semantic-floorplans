@@ -4,7 +4,7 @@
 # Re-running continues where it stopped. Check with ./status.sh; stop with ./stop.sh predict.
 #   ./predict.sh                     best checkpoint: validation, then test
 #   ./predict.sh latest              the final checkpoint instead
-#   ./predict.sh base                the untuned 4B model on the validation images, for comparison
+#   ./predict.sh base                the untuned 4B model on validation, then test, for comparison
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p preds
@@ -20,7 +20,7 @@ EXTRA="$*"   # further options go to predict.py (e.g. --limit 5)
 case "$which" in
   best)   AD=runs/lora_4b/best_val_loss; JOBS="val test" ;;
   latest) AD=runs/lora_4b/latest;        JOBS="val test" ;;
-  base)   AD="";                         JOBS="val" ;;
+  base)   AD="";                         JOBS="val test" ;;
   *) echo "usage: ./predict.sh [best|latest|base]"; exit 1 ;;
 esac
 if [ -n "$AD" ] && [ ! -f "$AD/adapter_config.json" ]; then echo "No checkpoint at $AD yet."; exit 1; fi

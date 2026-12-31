@@ -495,7 +495,8 @@ def results_section(slug):
     sv, stt = summary_rows("val", slug), summary_rows("test", slug)
     allv = sv[(sv.difficulty == "all")].iloc[0].to_dict()
     allt = stt[(stt.difficulty == "all")].iloc[0].to_dict()
-    tbl = metric_table([("Validation (60)", allv), ("Test (150)", allt)], METRICS, "Metric (trained model)")
+    tbl = metric_table([("Validation (60, not held out)", allv), ("Test (150, held out)", allt)], METRICS,
+                       "Metric (trained model)") + HELD_NOTE
     charts = []
     for m, name in (("room_f1", "Rooms found (F1)"), ("type_acc", "Room type correct"), ("edge_f1", "Connections (F1)")):
         vals = {(r.difficulty, r.render_style): getattr(r, m) for r in stt.itertuples() if r.difficulty != "all"}
@@ -580,6 +581,11 @@ def compare_table(rows, metric_fmt):
     return h + "</tbody></table>"
 
 
+HELD_NOTE = """<p class="note"><span class="nh">not held out</span> The 60 validation images were never trained on, but their loss was
+used to choose which checkpoint to keep (the final step won, so in practice the choice changed nothing). Strictly they are not
+held out for the trained model; the 150 test images are, and were used for nothing else.</p>"""
+
+
 PCT_METRICS = {"parse_ok", "type_acc", "edge_kind_acc", "dir_acc", "order_acc"}
 
 
@@ -620,6 +626,8 @@ For half of the true rooms, its closest room overlaps them by 6% or less.</p>
 <div class="legend"><span><i style="background:var(--series-3)"></i>untrained</span><span><i style="background:var(--series-1)"></i>trained</span></div>
 <div class="wide">{chart}</div>
 <p class="note">Means over all 60 images; *room types are scored only on images where a room was matched (11 for the untrained model).</p>
+<p class="note"><span class="nh">not held out</span> This comparison uses the validation images, whose loss chose the trained
+model's checkpoint; the untrained model was not run on the held-out test set yet. See the caveat below.</p>
 <h3>Paired comparison (official, strict grading)</h3>
 {compare_table(S['rows'], fmt)}
 <details><summary>How the comparison is computed</summary>
@@ -736,7 +744,7 @@ def examples_section(slug, base):
                        f"<pre class='raw'>{esc(ob.raw_response)}</pre></details>")
         answer += f"<details><summary>Ground truth as buildLang</summary><pre>{esc(bl_gt)}</pre></details>"
         h.append(f"""<article class="example"><h3>{n}. {esc(title)}</h3>
-<p class="meta">{split} image {idx} · {meta['difficulty']} · {meta['render_style']} style · {int(meta['n_rooms'])} rooms · plan {esc(meta['sample_id'])}</p>
+<p class="meta">{'<span class="nh">not held out</span> ' if split == 'val' else '<span class="ho">held out</span> '}{split} image {idx} · {meta['difficulty']} · {meta['render_style']} style · {int(meta['n_rooms'])} rooms · plan {esc(meta['sample_id'])}</p>
 <p>{esc(text)}</p><div class="panels">{figs}</div>{mt}{wr}{answer}</article>""")
     h.append("</section>")
     return "\n".join(h)
@@ -783,6 +791,8 @@ pre.raw{white-space:pre-wrap;word-break:break-all}details{margin:6px 0}summary{c
 #tip{position:fixed;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:12px;padding:4px 8px;
  border-radius:4px;display:none;z-index:9}
 code{font-size:13px}
+.nh,.ho{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;border:1px solid;vertical-align:1px;margin-right:4px}
+.nh{border-color:#f18a59;color:#f18a59}.ho{border-color:#0aac23;color:#0aac23}
 """
 
 JS = """
@@ -807,7 +817,7 @@ def main():
     if cmp_:
         pb = cmp_["strict"]["pooled"]["b"]
         rf = {r["metric"]: r for r in cmp_["strict"]["rows"]}
-        base_line = (f"<br><strong>Before training</strong>, the same model found {100 * pb['matched'] / pb['gt_rooms']:.1f}% of validation rooms "
+        base_line = (f"<br><strong>Before training</strong> (validation images, not held out for the trained model), the same model found {100 * pb['matched'] / pb['gt_rooms']:.1f}% of validation rooms "
                      f"(room F1 {rf['room_f1']['mean_b']:.2f} vs. {rf['room_f1']['mean_a']:.2f} after; connection F1 {rf['edge_f1']['mean_b']:.2f} vs. "
                      f"{rf['edge_f1']['mean_a']:.2f}), and only {100 * rf['parse_ok']['mean_b']:.0f}% of its answers were in the required format. "
                      f"The trained model was better on all 60 images (paired Wilcoxon, p &lt; 0.001).")

@@ -169,14 +169,14 @@ Light desktop use is fine. Avoid games and other GPU-heavy programs: they compet
 
 If prediction stops partway, run `./predict.sh` again: it continues where it left off. To stop it: `./stop.sh predict`.
 
-Optionally, `./predict.sh base` writes the untuned model's answers on the validation images (about 1.5 h or more) for comparison.
+Optionally, `./predict.sh base` writes the untuned model's answers on the validation images and then the test images (about 1 h + 2.5 h) for comparison. If validation is already done, it is skipped and only test runs.
 
 ### 6. Send back
 
 These are small files; the trained adapters stay on this machine:
 
 ```
-preds/val_best.csv  preds/test_best.csv  (and preds/val_base.csv if you ran it)
+preds/val_best.csv  preds/test_best.csv  (and preds/val_base.csv, preds/test_base.csv if you ran it)
 runs/lora_4b/log.jsonl  runs/lora_4b/status.json  runs/lora_4b/trainer_state.json  runs/lora_4b/train_*.log
 ```
 

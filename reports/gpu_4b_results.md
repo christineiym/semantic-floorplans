@@ -38,7 +38,12 @@
 
 Rooms are matched to ground truth by polygon IoU ≥ 0.5 (Hungarian matching); every other metric is computed through that matching. Cut-off answers are graded as empty.
 
-| Metric | Validation (60) | Test (150) |
+\* **Held out vs. not.**
+- **Validation (60 images):** never trained on, but their loss chose which checkpoint to keep. The final step won, so the choice changed nothing in practice. Strictly, they aren't held out for the trained model. The inspector and the HTML mark them "not held out".
+- **Test (150 images):** held out. Used for nothing but this final grade.
+- **The untrained model** wasn't selected on anything, so every image is held out for it.
+
+| Metric | Validation (60, not held out*) | Test (150, held out) |
 |---|---|---|
 | Valid JSON answer | 100% | 98% |
 | Cut off (scored 0) | 0 | 3 (2%) |
@@ -144,7 +149,7 @@ The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,5
 
 **Caveats:**
 - **Validation loss chose the checkpoint.** The lowest loss was at the final step, so the choice changed nothing here. Still, for the trained model these images aren't held out the way the test set is.
-- **No test-set comparison.** The untrained model was run on validation only.
+- **No test-set comparison yet.** `predict.sh base` originally ran validation only, to save about 2.5 h of GPU time. It now runs validation and then test, so the comparison can be repeated on held-out images.
 
 ### How much of the gap is formatting?
 

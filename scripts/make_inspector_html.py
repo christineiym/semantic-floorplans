@@ -23,6 +23,7 @@ from make_results_html import edges_of, ext_point, load_task, rep_point  # noqa:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "reports", "inspector.html")
 MODELS = [("gpu4b_best", "Trained 4B"), ("gpu4b_base", "Untrained 4B"), ("gpu4b_base_lenient", "Untrained 4B, format repaired")]
+VAL_USED = {"gpu4b_best"}  # models whose checkpoint was chosen by loss on the validation images
 METRIC_COLS = ["parse_ok", "room_precision", "room_recall", "room_f1", "room_miou", "type_acc", "type_brier",
                "type_conf_mean", "edge_precision", "edge_recall", "edge_f1", "edge_kind_acc", "dir_acc", "dir_acc_45",
                "order_acc", "side_count_abs_err", "link_symmetry", "n_gt_rooms", "n_pred_rooms", "n_gt_edges",
@@ -157,7 +158,8 @@ def main():
                     "repaired": slug.endswith("_lenient"),
                 }
             records.append(rec)
-    data = {"models": [{"slug": s, "name": n} for s, n in models], "records": records}
+    # Validation images steered the trained model's checkpoint choice (validation loss), so for it they are not held out.
+    data = {"models": [{"slug": s, "name": n, "val_used": s in VAL_USED} for s, n in models], "records": records}
     blob = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     with open(OUT, "w") as fh:
         fh.write(TEMPLATE.replace("__DATA__", blob))
@@ -199,6 +201,8 @@ h3{font-size:14px;margin:16px 0 4px}.pill{display:inline-block;padding:0 6px;bor
 pre{background:var(--bg2);padding:8px;border-radius:6px;overflow:auto;max-height:360px;font-size:11.5px;white-space:pre-wrap;word-break:break-all}
 details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:var(--sel)}
 #list.cmpmode .bar{display:none}#list.cmpmode td,#list.cmpmode th{padding:3px 4px}
+.nh{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--extra);color:var(--extra);white-space:nowrap}.ho{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;border:1px solid var(--good);color:var(--good)}
+.nhd{color:var(--extra);font-size:10px;vertical-align:1px}
 .panels.three{grid-template-columns:1fr 1fr 1fr}td.pos{color:var(--good)}td.neg{color:var(--bad)}th.grp{text-align:center;border-bottom:1px solid var(--bd)}table.cmp{width:auto;min-width:420px}
 .empty{color:var(--fg2);padding:30px}.hint{color:var(--fg2);font-size:12px}
 </style></head><body>
@@ -212,6 +216,7 @@ details{margin:5px 0}summary{cursor:pointer;color:var(--acc)}tr.hl{background:va
  <label>Source <select id="f-subset"><option value="">all</option><option>high_quality_architectural</option><option>high_quality</option><option>colorful</option></select></label>
  <label>Floors <select id="f-floors"><option value="">all</option><option value="1">1</option><option value="2">2+</option></select></label>
  <label>Rooms <input id="f-rmin" type="number" min="0" placeholder="min">–<input id="f-rmax" type="number" min="0" placeholder="max"></label>
+ <label>Held out <select id="f-held"><option value="">any</option><option value="1">yes</option><option value="0">no</option></select></label>
  <label>Cut off <select id="f-cut"><option value="">any</option><option value="1">yes</option><option value="0">no</option></select></label>
  <label>Show <select id="f-flag"><option value="">all</option><option value="typeerr">has wrong room types</option><option value="missed">has missed rooms</option><option value="extra">has extra rooms</option><option value="edge0">connection F1 &lt; 0.5</option></select></label>
  <label>Plan <input id="f-q" type="text" placeholder="e.g. 9604" style="width:90px"></label>
@@ -228,6 +233,9 @@ const ms=$("#f-model"),cs=$("#f-cmp");DATA.models.forEach(m=>{ms.insertAdjacentH
 if(DATA.models.length>1)cs.value=DATA.models[1].slug;
 function M(r){return r.models[ms.value]}
 function MB(r){return cs.value&&cs.value!==ms.value?r.models[cs.value]:null}
+const VALUSED=s=>DATA.models.find(x=>x.slug===s)?.val_used;
+function held(r,s){return !(r.split==="val"&&VALUSED(s))}
+const HELD_NOTE="validation image: its loss was used to choose this model's checkpoint, so it is not held out for this model";
 function val(r,k){if(k==="key")return r.split==="val"?r.idx:1000+r.idx;if(k in r)return r[k];if(k.startsWith("d_")){const a=M(r),b=MB(r),q=k.slice(2);return a&&b&&a.metrics[q]!=null&&b.metrics[q]!=null?a.metrics[q]-b.metrics[q]:null}const m=M(r);return m?m.metrics[k]:null}
 function flags(r){const m=M(r);if(!m)return{};return{typeerr:m.rooms.some(x=>x.st==="wrong"),extra:m.rooms.some(x=>x.st==="extra"),
  missed:Object.values(m.gt_room_st).includes("missed"),edge0:(m.metrics.edge_f1??0)<0.5}}
@@ -235,7 +243,7 @@ function filtered(){const g=id=>$(id).value, rmin=+g("#f-rmin")||0, rmax=+g("#f-
  return DATA.records.filter(r=>M(r)&&(!g("#f-split")||r.split===g("#f-split"))&&(!g("#f-diff")||r.difficulty===g("#f-diff"))
   &&(!g("#f-style")||r.style===g("#f-style"))&&(!g("#f-subset")||r.subset===g("#f-subset"))
   &&(!g("#f-floors")||(g("#f-floors")==="1"?r.n_floors===1:r.n_floors>1))&&r.n_rooms>=rmin&&r.n_rooms<=rmax
-  &&(!g("#f-cut")||String(M(r).metrics.cut_off?1:0)===g("#f-cut"))&&(!g("#f-flag")||flags(r)[g("#f-flag")])
+  &&(!g("#f-held")||String(held(r,ms.value)?1:0)===g("#f-held"))&&(!g("#f-cut")||String(M(r).metrics.cut_off?1:0)===g("#f-cut"))&&(!g("#f-flag")||flags(r)[g("#f-flag")])
   &&(!q||r.plan.includes(q)))}
 function cols(){const base=[["key","Image"],["difficulty","Size"],["style","Style"],["n_rooms","Rooms"],["room_f1","Room F1"],["room_miou","IoU"],["type_acc","Types"],["edge_f1","Conn. F1"],["cut_off","Cut"]];
  return cs.value&&cs.value!==ms.value?base.concat([["d_room_f1","Δ room F1"],["d_edge_f1","Δ conn. F1"]]):base}
@@ -245,12 +253,13 @@ function aggB(){if(!cs.value||cs.value===ms.value)return "";const v=view.filter(
 function renderList(){const COLS=cols();view=filtered().sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);
   if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x<y?-1:x>y?1:0)*sortDir});
  let h="<table><thead><tr>"+COLS.map(([k,n])=>`<th data-k="${k}" class="${k===sortKey?"sorted":""}">${n}${k===sortKey?(sortDir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr></thead><tbody>";
- for(const r of view){const m=M(r).metrics;h+=`<tr data-key="${r.key}" class="${cur===r.key?"sel":""}"><td>${r.split} ${r.idx}</td><td>${r.difficulty}</td><td>${r.style}</td><td class="num">${r.n_rooms}</td>`+
+ for(const r of view){const m=M(r).metrics;h+=`<tr data-key="${r.key}" class="${cur===r.key?"sel":""}"><td>${r.split} ${r.idx}${held(r,ms.value)?"":` <span class="nhd" title="${HELD_NOTE}">●</span>`}</td><td>${r.difficulty}</td><td>${r.style}</td><td class="num">${r.n_rooms}</td>`+
   ["room_f1","room_miou","type_acc","edge_f1"].map(k=>`<td class="num">${fmt(k,m[k])}${m[k]!=null?`<span class="bar" style="width:${Math.round(m[k]*36)}px"></span>`:""}</td>`).join("")+
   `<td>${m.cut_off?'<span class="cut">cut</span>':""}</td>`+(COLS.length>9?["d_room_f1","d_edge_f1"].map(k=>{const v=val(r,k);return `<td class="num ${v>0?"pos":v<0?"neg":""}">${v==null?"–":(v>0?"+":"")+v.toFixed(2)}</td>`}).join(""):"")+`</tr>`}
  $("#list").className=COLS.length>9?"cmpmode":"";$("#list").innerHTML=h+"</tbody></table>"+(view.length?"":'<div class="empty">No image matches these filters.</div>');
  const mean=k=>{const v=view.map(r=>M(r).metrics[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
- $("#agg").innerHTML=`<b>${view.length}</b> images shown · mean room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · shape IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(means of per-image scores; the report's type and IoU figures pool rooms instead, so they differ slightly)</span>`;
+ const nNH=view.filter(r=>!held(r,ms.value)).length;
+ $("#agg").innerHTML=`<b>${view.length}</b> images shown${nNH?` <span class="nh"><span class="nhd">●</span> ${nNH} not held out for ${esc(NAME(ms.value))}</span>`:""} · mean room F1 <b>${fmt("room_f1",mean("room_f1"))}</b> · shape IoU <b>${fmt("room_miou",mean("room_miou"))}</b> · types <b>${fmt("type_acc",mean("type_acc"))}</b> · connection F1 <b>${fmt("edge_f1",mean("edge_f1"))}</b> · cut off <b>${view.filter(r=>M(r).metrics.cut_off).length}</b>${aggB()} <span class="hint">(means of per-image scores; the report's type and IoU figures pool rooms instead, so they differ slightly)</span>`;
  document.querySelectorAll("#list th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=k===sortKey?-sortDir:(k==="key"||k==="style"||k==="difficulty"?1:-1);sortKey=k;renderList()});
  document.querySelectorAll("#list tbody tr").forEach(tr=>tr.onclick=()=>show(tr.dataset.key));}
 const COL={right:"var(--good)",wrong:"var(--bad)",extra:"var(--extra)",missed:"var(--missed)",unscored:"var(--neutral)",found:"var(--acc)",ok:"var(--acc)"};
@@ -309,6 +318,7 @@ function show(key){cur=key;const tg={r:$("#t-room")?.checked??true,l:$("#t-lab")
  et+="</tbody></table>";
  const others=DATA.models.filter(x=>x.slug!==ms.value&&r.models[x.slug]).map(x=>`<button data-m="${x.slug}">make ${esc(x.name)} the main model</button>`).join(" ");
  $("#detail").innerHTML=`<h2>${r.split} image ${r.idx} <span class="hint">· ${A}${b?" vs. "+Bn:""}</span></h2>
+ ${held(r,ms.value)&&(!b||held(r,cs.value))?`<div class="meta"><span class="ho">held out</span> for ${A}${b?" and "+Bn:""}</div>`:`<div class="meta"><span class="nh">not held out</span> for ${esc(DATA.models.filter(x=>r.models[x.slug]&&!held(r,x.slug)).map(x=>x.name).join(", "))}: ${HELD_NOTE.replace("this model","that model")}.</div>`}
  <div class="meta">${r.difficulty} · ${r.style} style · ${r.n_rooms} rooms · ${r.n_edges} connections · ${r.n_floors} floor${r.n_floors>1?"s":""} · source ${esc(r.subset)} · plan ${esc(r.plan)}${cs.value&&cs.value!==ms.value&&!b?` · <i>no ${esc(NAME(cs.value))} answer for this image (it was run on validation only)</i>`:""}${b&&b.fmt&&b.fmt!=="ok"?` · ${Bn} answer format: <b>${esc(b.fmt)}</b>`:""}</div>
  <div class="toggles"><label><input type="checkbox" id="t-room" ${tg.r?"checked":""}> rooms</label><label><input type="checkbox" id="t-lab" ${tg.l?"checked":""}> labels</label><label><input type="checkbox" id="t-edge" ${tg.e?"checked":""}> connections</label><a href="${r.img}" target="_blank">open plain image</a> ${others}</div>
  <div class="key">Rooms:<i style="background:var(--acc)"></i>ground truth${b?"":" found"}<i style="background:var(--good)"></i>✓ type right<i style="background:var(--bad)"></i>✗ type wrong<i class="d" style="border-color:var(--extra)"></i>+ extra<i class="d" style="border-color:var(--missed)"></i>− missed<i style="background:var(--neutral)"></i>type not scored (truth “unknown”) · Lines: blue matches, red wrong/missed; solid door, dashed open; square = to outside. Hover a shape for details.</div>
