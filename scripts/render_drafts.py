@@ -8,7 +8,7 @@ For each image in the folder that has annotations/<name>.draft.json:
     apart only where labels would overlap (neato, overlap=prism); solid line = door, dashed = open, grey box = outside;
   * the plan with the answer's room outlines drawn on top.
 Writes <out>/<title slug>_buildlang.txt (all plans), <out>/<title slug>.html (self-contained) and
-<out>/graphs/<name>.{dot,svg}. Needs Graphviz's `neato` on the PATH.
+<out>/graphs/<title slug>/<name>.{dot,svg}. Needs Graphviz's `neato` on the PATH.
 """
 import argparse
 import base64
@@ -55,9 +55,22 @@ def centroid(poly):
     return cx / (3 * a), cy / (3 * a)
 
 
+DIR_COL = {"N": "#1f5fbf", "E": "#2e7d32", "S": "#b85400", "W": "#7b3fa8"}  # wall direction, for edge-end labels
+OPPOSITE = {"N": "S", "S": "N", "E": "W", "W": "E", "NE": "SW", "SW": "NE", "NW": "SE", "SE": "NW"}
+
+
+def dir_col(d):
+    return DIR_COL.get(str(d)[:1], "#555555")
+
+
 def edges(task):
-    """Unique connections: (a, b, kind); b may be 'exterior'."""
-    out = {}
+    """Unique connections: (a, b, kind, dir_a, dir_b); b may be 'exterior'. dir_x = compass direction of the wall
+    of room x that carries the link (None if that room doesn't list it)."""
+    out, side_dir = {}, {}
+    for r in task["rooms"]:
+        for s in r.get("sides", []):
+            for l in s.get("links", []):
+                side_dir.setdefault((r["id"], str(l).lstrip("|")), s.get("dir"))
     for r in task["rooms"]:
         for s in r.get("sides", []):
             for l in s.get("links", []):
@@ -66,7 +79,7 @@ def edges(task):
                 b = l.lstrip("|")
                 key = frozenset((r["id"], b)) if b != "exterior" else (r["id"], "exterior")
                 if key not in out or kind == "door":
-                    out[key] = (r["id"], b, kind)
+                    out[key] = (r["id"], b, kind, side_dir.get((r["id"], b)), side_dir.get((b, r["id"])))
     return list(out.values())
 
 
@@ -76,7 +89,7 @@ def to_dot(task, W, H, name):
     pos = {r["id"]: centroid(r["polygon"]) for r in task["rooms"]}
     lines = [f'graph "{name}" {{', '  graph [outputorder=edgesfirst, splines=true, overlap=prism, overlap_scaling=-2, sep="+3", bgcolor="white"];',
              '  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=8, margin="0.03,0.01", height=0.2, width=0.3, penwidth=0.6];',
-             '  edge [color="#555555", penwidth=1.1];',
+             '  edge [color="#555555", penwidth=1.1, fontname="Helvetica", labelfontsize=7, labeldistance=1.1, labelangle=30];',
              # invisible corners: the drawing spans the whole plan, so it lines up with the plan picture
              f'  corner_a [style=invis, shape=point, width=0, pos="0,0!", pin=true];',
              f'  corner_b [style=invis, shape=point, width=0, pos="{W * scale:.2f},{H * scale:.2f}!", pin=true];']
@@ -85,8 +98,12 @@ def to_dot(task, W, H, name):
         px, py = x / 1000 * W * scale * 72, (1000 - y) / 1000 * H * scale * 72
         lines.append(f'  "{r["id"]}" [label="{r["id"]}", fillcolor="{col(r.get("type"))}", pos="{px / 72:.2f},{py / 72:.2f}"];')
     ext = 0
-    for a, b, kind in edges(task):
+    for a, b, kind, da, db in edges(task):
         style = 'style=dashed' if kind == "open" else 'style=solid'
+        # each end is labelled with the direction of the wall it's on, in that room
+        ends = ""
+        if da:
+            ends += f', taillabel="{da}", labelfontcolor="{dir_col(da)}"'
         if b == "exterior":
             ext += 1
             e = f"outside_{ext}"
@@ -96,9 +113,14 @@ def to_dot(task, W, H, name):
             ox, oy = x + dx * 60, y + dy * 60
             px, py = ox / 1000 * W * scale * 72, (1000 - oy) / 1000 * H * scale * 72
             lines.append(f'  "{e}" [label="outside", shape=box, style="filled", fillcolor="#bbbbbb", fontsize=6, pos="{px / 72:.2f},{py / 72:.2f}"];')
-            lines.append(f'  "{a}" -- "{e}" [{style}, color="#888888"];')
+            lines.append(f'  "{a}" -- "{e}" [{style}, color="#888888"{ends}];')
         elif b in pos:
-            lines.append(f'  "{a}" -- "{b}" [{style}];')
+            if db:
+                ends += f', headlabel=<<font color="{dir_col(db)}">{db}</font>>'
+            facing = da is None or db is None or OPPOSITE.get(da) == db
+            colour = "#555555" if facing else "#d62728"
+            tip = f"{a} ({da}) – {b} ({db})" + ("" if facing else ": the two walls don't face each other")
+            lines.append(f'  "{a}" -- "{b}" [{style}, color="{colour}", tooltip="{tip}"{ends}];')
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -133,7 +155,8 @@ def main():
     ap.add_argument("--sources", default=None, help="optional JSON: image stem -> original file name")
     a = ap.parse_args()
     slug = re.sub(r"[^a-z0-9]+", "_", a.title.lower()).strip("_")
-    os.makedirs(os.path.join(a.out, "graphs"), exist_ok=True)
+    gdir = os.path.join(a.out, "graphs", slug)
+    os.makedirs(gdir, exist_ok=True)
     sources = json.load(open(a.sources)) if a.sources else {}
     names = sorted(f for f in os.listdir(a.folder) if f.lower().endswith(IMG_EXT))
     txt, cards, toc = [], [], []
@@ -149,9 +172,9 @@ def main():
         W, H = im.size
         cut = d.get("finish_reason") == "length"
         es = edges(task)
-        n_door = sum(k == "door" for *_, k in es)
+        n_door = sum(e[2] == "door" for e in es)
         n_open = len(es) - n_door
-        n_ext = sum(b == "exterior" for _, b, _ in es)
+        n_ext = sum(e[1] == "exterior" for e in es)
         types = {}
         for r in task["rooms"]:
             types[r.get("type")] = types.get(r.get("type"), 0) + 1
@@ -163,10 +186,10 @@ def main():
         graph_svg = ""
         if task["rooms"]:
             dot = to_dot(task, W, H, stem)
-            dpath = os.path.join(a.out, "graphs", stem + ".dot")
+            dpath = os.path.join(gdir, stem + ".dot")
             open(dpath, "w").write(dot)
             svg = subprocess.run(["neato", "-Tsvg", dpath], capture_output=True, text=True, check=True).stdout
-            open(os.path.join(a.out, "graphs", stem + ".svg"), "w").write(svg)
+            open(os.path.join(gdir, stem + ".svg"), "w").write(svg)
             graph_svg = svg[svg.index("<svg"):]
         small = im.copy()
         small.thumbnail((1400, 1400))
@@ -199,7 +222,10 @@ def main():
 <p class="meta">Source: <code>{html.escape(src)}</code> · {stats}{' · <strong>cut off</strong>' if cut else ''}</p>{warn}
 <p class="meta">Room types: {tlist or '–'}</p>{labs_html}
 <div class="grid"><figure><figcaption>Plan with the model's rooms</figcaption>{overlay_svg(b64, small.width, small.height, task, d.get("labels"))}</figure>
-<figure><figcaption>Room graph (Graphviz, laid out starting from the rooms' plan positions; solid = door, dashed = open; grey = outside)</figcaption>{graph_svg or '<p class="meta">no graph</p>'}</figure></div>
+<figure><figcaption>Room graph (Graphviz, laid out starting from the rooms' plan positions). Solid = door, dashed = open, grey box = outside.
+Each end of a connection is labelled with the direction of the wall it's on, in that room
+(<span style="color:#1f5fbf">N</span> <span style="color:#2e7d32">E</span> <span style="color:#b85400">S</span> <span style="color:#7b3fa8">W</span>);
+<span style="color:#d62728">red</span> = the two walls don't face each other</figcaption>{graph_svg or '<p class="meta">no graph</p>'}</figure></div>
 <details><summary>buildLang</summary><pre>{html.escape(bl)}</pre></details>
 <details><summary>Raw JSON answer</summary><pre>{html.escape(d.get('raw', '') or '')}</pre></details></section>""")
     with open(os.path.join(a.out, f"{slug}_buildlang.txt"), "w") as fh:

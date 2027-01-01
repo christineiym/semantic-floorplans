@@ -6,8 +6,9 @@ For each plan:
   * every tile answer's rooms are mapped back to plan coordinates (tiles.json gives each tile's box);
   * a room seen in two overlapping tiles is merged: if 60% or more of the smaller outline lies inside the larger, they are one
     room, and the larger outline and its type are kept;
-  * connections are carried over from every tile, placed at the middle of the wall that carried them, and the sides,
-    directions and order are rebuilt from the geometry (tools/annotator/convert.py, the same code as the ground truth);
+  * each room keeps the outline, sides and wall directions the model gave it in the tile where it's drawn largest;
+    links from other tiles' copies of the same room go on the kept outline's wall with the same direction, nearest to
+    where they were (rebuilding sides from the geometry instead put many links on walls that don't face each other);
   * a link to the outside is kept only if its wall lies near the plan's edge (within 4% of the plan size): a tile's
     cut edge is not the building's outside.
 Writes <out>/<plan>.png (a copy of the plan) and <out>/annotations/<plan>.draft.json, so scripts/render_drafts.py and the
@@ -26,7 +27,7 @@ from shapely.geometry import Polygon
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "annotator"))
-from convert import EXTERIOR, strip_json, to_task  # noqa: E402
+from convert import EXTERIOR, strip_json  # noqa: E402
 from floorgraph.grader import validate_task  # noqa: E402
 
 COVER = 0.6
@@ -43,8 +44,13 @@ def tile_task(ann, tile):
 
 
 def stitch(entry, ann):
+    """One plan from its tiles. Each room keeps the outline, sides and wall directions the model gave it in the tile
+    where it's drawn largest; links seen in other tiles' copies of the same room go on the kept outline's wall with the
+    same direction, nearest to where they were (any wall if no direction matches)."""
     W, H = entry["source_size"]
-    rooms, conns, info = [], [], []  # rooms: {uid, type, polygon (plan px), P}
+    copies = defaultdict(list)  # uid -> [{tile, pts, P, type, sides: [{dir, links: [text]}], mids}]
+    reps = []  # (uid, P, tile) of the first copy, for matching
+    info = []
     for t in entry["tiles"]:
         task, d = tile_task(ann, t)
         info.append({"tile": t["image"], "drafted": d is not None, "cut_off": bool(d and d.get("finish_reason") == "length"),
@@ -61,45 +67,71 @@ def stitch(entry, ann):
             if P.area <= 0:
                 continue
             uid = None
-            for o in rooms:
-                if o["tile"] == t["image"]:
-                    continue
-                inter = P.intersection(o["P"]).area
-                if inter >= COVER * min(P.area, o["P"].area):
-                    uid = o["uid"]
-                    if P.area > o["P"].area:  # keep the fuller outline
-                        o.update(polygon=pts, P=P, type=r.get("type"), tile=t["image"])
+            for u, Q, tile in reps:
+                if tile != t["image"] and P.intersection(Q).area >= COVER * min(P.area, Q.area):
+                    uid = u
                     break
             if uid is None:
-                uid = f"u{len(rooms) + 1}"
-                rooms.append({"uid": uid, "type": r.get("type"), "polygon": pts, "P": P, "tile": t["image"]})
-            local[r["id"]] = (uid, pts)
-        for r in task["rooms"]:
-            if r["id"] not in local:
-                continue
-            uid, pts = local[r["id"]]
-            for si, s in enumerate(r.get("sides", [])):
+                uid = f"u{len(reps) + 1}"
+                reps.append((uid, P, t["image"]))
+            local[r["id"]] = (uid, r, pts, P)
+        for rid, (uid, r, pts, P) in local.items():
+            sides, mids = [], []
+            for si, sd in enumerate(r.get("sides", [])):
                 a, b = pts[si % len(pts)], pts[(si + 1) % len(pts)]
                 mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-                for l in s.get("links", []):
-                    kind = "open" if str(l).startswith("|") else "door"
+                links = []
+                for l in sd.get("links", []):
+                    bar = "|" if str(l).startswith("|") else ""
                     tgt = str(l).lstrip("|")
                     if tgt == EXTERIOR:
-                        near = min(mid[0] / W, (W - mid[0]) / W, mid[1] / H, (H - mid[1]) / H) <= EDGE
-                        if near:
-                            conns.append((uid, EXTERIOR, kind, mid))
+                        if min(mid[0] / W, (W - mid[0]) / W, mid[1] / H, (H - mid[1]) / H) <= EDGE:
+                            links.append(bar + EXTERIOR)
                     elif tgt in local and local[tgt][0] != uid:
-                        conns.append((uid, local[tgt][0], kind, mid))
-    # one connection per pair (doors win over open; first position kept)
-    best = {}
-    for a, b, kind, mid in conns:
-        key = (a, b) if b == EXTERIOR else tuple(sorted((a, b)))
-        if key not in best or (kind == "door" and best[key][2] == "open"):
-            best[key] = (a, b, kind, mid)
-    ed = {"rooms": [{"uid": r["uid"], "type": r["type"], "polygon": [[x / W * 1000, y / H * 1000] for x, y in r["polygon"]]} for r in rooms],
-          "connections": [{"a": a, "b": b, "kind": k, "pos": [m[0] / W * 1000, m[1] / H * 1000]} for a, b, k, m in best.values()]}
-    task, warnings = to_task(ed, W, H)
-    return task, info, warnings
+                        links.append(bar + local[tgt][0])
+                sides.append({"dir": sd.get("dir"), "links": links})
+                mids.append(mid)
+            copies[uid].append({"tile": t["image"], "pts": pts, "P": P, "type": r.get("type"), "sides": sides, "mids": mids})
+    rooms = {}
+    for uid, cs in copies.items():
+        keep = max(cs, key=lambda c: c["P"].area)
+        sides = [{"dir": sd["dir"], "links": list(sd["links"])} for sd in keep["sides"]]
+        for c in cs:
+            if c is keep:
+                continue
+            for sd, mid in zip(c["sides"], c["mids"]):
+                for l in sd["links"]:
+                    same = [i for i, k in enumerate(sides) if k["dir"] == sd["dir"]] or list(range(len(sides)))
+                    i = min(same, key=lambda i: math.dist(mid, keep["mids"][i]))
+                    sides[i]["links"].append(l)
+        # one link per neighbour: a door wins over an open connection
+        seen = {}
+        for i, sd in enumerate(sides):
+            for l in sd["links"]:
+                tgt = l.lstrip("|")
+                if tgt not in seen or (not l.startswith("|") and seen[tgt][1].startswith("|")):
+                    seen[tgt] = (i, l)
+        for sd in sides:
+            sd["links"] = []
+        for i, l in seen.values():
+            sides[i]["links"].append(l)
+        rooms[uid] = {"type": keep["type"], "pts": keep["pts"], "P": keep["P"], "sides": sides}
+    # ids like the model's: <type>_<n> in reading order
+    order = sorted(rooms, key=lambda u: (round(rooms[u]["P"].centroid.y / H * 100), rooms[u]["P"].centroid.x))
+    cnt, ids = defaultdict(int), {}
+    for u in order:
+        t_ = rooms[u]["type"] or "room"
+        cnt[t_] += 1
+        ids[u] = f"{t_}_{cnt[t_]}"
+    task = {"rooms": []}
+    for u in order:
+        r = rooms[u]
+        task["rooms"].append({"id": ids[u], "type": r["type"],
+                              "polygon": [[round(x / W * 1000, 1), round(y / H * 1000, 1)] for x, y in r["pts"]],
+                              "sides": [{"dir": sd["dir"], "links": [("|" if l.startswith("|") else "") +
+                                                                    (EXTERIOR if l.lstrip("|") == EXTERIOR else ids[l.lstrip("|")])
+                                                                    for l in sd["links"]]} for sd in r["sides"]]})
+    return task, info, []
 
 
 def main():
