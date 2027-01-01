@@ -103,15 +103,23 @@ def to_dot(task, W, H, name):
     return "\n".join(lines) + "\n"
 
 
-def overlay_svg(img_b64, W, H, task):
+def overlay_svg(img_b64, W, H, task, labels=None):
+    """Plan picture with the answer's rooms. With labels (room numbers read off the plan), each number is ringed:
+    blue if it named a room, red if it lies in no room of the answer; room ids then show on hover only."""
     polys = []
     for r in task["rooms"]:
         pts = " ".join(f"{p[0] / 1000 * W:.1f},{p[1] / 1000 * H:.1f}" for p in r["polygon"])
         x, y = centroid(r["polygon"])
         polys.append(f'<polygon points="{pts}" fill="{col(r.get("type"))}" fill-opacity="0.45" stroke="#1f3b73" stroke-width="{max(W, H) / 600:.1f}">'
-                     f'<title>{html.escape(r["id"])} ({html.escape(str(r.get("type")))})</title></polygon>'
-                     f'<text x="{x / 1000 * W:.1f}" y="{y / 1000 * H:.1f}" font-size="{max(W, H) / 90:.0f}" text-anchor="middle" '
-                     f'font-family="Helvetica" fill="#111" paint-order="stroke" stroke="white" stroke-width="{max(W, H) / 400:.1f}">{html.escape(r["id"])}</text>')
+                     f'<title>{html.escape(r["id"])} ({html.escape(str(r.get("type")))})</title></polygon>')
+        if not labels:
+            polys.append(f'<text x="{x / 1000 * W:.1f}" y="{y / 1000 * H:.1f}" font-size="{max(W, H) / 90:.0f}" text-anchor="middle" '
+                         f'font-family="Helvetica" fill="#111" paint-order="stroke" stroke="white" stroke-width="{max(W, H) / 400:.1f}">{html.escape(r["id"])}</text>')
+    for l in labels or []:
+        c = "#1f6fd1" if l.get("room") else "#d62728"
+        tip = f'{l["text"]} → {l["room"]}' if l.get("room") else f'{l["text"]}: in no room of the answer'
+        polys.append(f'<circle cx="{l["x"] / 1000 * W:.1f}" cy="{l["y"] / 1000 * H:.1f}" r="{max(W, H) / 75:.1f}" fill="none" '
+                     f'stroke="{c}" stroke-width="{max(W, H) / 450:.1f}"><title>{html.escape(tip)}</title></circle>')
     return (f'<svg viewBox="0 0 {W} {H}" class="plan"><image href="data:image/jpeg;base64,{img_b64}" width="{W}" height="{H}"/>'
             + "".join(polys) + "</svg>")
 
@@ -174,13 +182,23 @@ def main():
                      for t in d["tiles"]]
             stats += " · tiles: " + "; ".join(parts)
             head = head.rstrip("\n") + f"  ·  tiles: {'; '.join(p_.replace('&amp;', '&') for p_ in parts)}\n"
+        labs_html = ""
+        if d.get("labels") is not None:
+            L = d["labels"]
+            named = sum(1 for r in task["rooms"] if not re.search(r"_nolabel_\d+$", r["id"]))
+            orphan = sorted(l["text"] for l in L if not l.get("room"))
+            labs_html = (f'<p class="meta">Room numbers (Tesseract): {len(L)} read; {named} of {len(task["rooms"])} rooms named after the number '
+                         f'inside them. <span style="color:#1f6fd1">Blue ring</span>: named a room. <span style="color:#d62728">Red ring</span>: '
+                         f'in no room of the answer ({len(orphan)}; usually rooms the model missed): {html.escape(", ".join(orphan)) or "none"}.</p>')
+            head += (f"// room numbers (Tesseract): {len(L)} read, {named} of {len(task['rooms'])} rooms named; "
+                     f"numbers in no room of the answer: {', '.join(orphan) or 'none'}\n")
         txt.append(head + bl)
         tlist = ", ".join(f"{html.escape(str(t))} {c}" for t, c in sorted(types.items(), key=lambda x: -x[1]))
         toc.append(f'<a href="#{stem}">{html.escape(stem)}</a>')
         cards.append(f"""<section id="{stem}"><h2>{html.escape(stem)}</h2>
 <p class="meta">Source: <code>{html.escape(src)}</code> · {stats}{' · <strong>cut off</strong>' if cut else ''}</p>{warn}
-<p class="meta">Room types: {tlist or '–'}</p>
-<div class="grid"><figure><figcaption>Plan with the model's rooms</figcaption>{overlay_svg(b64, small.width, small.height, {"rooms": [dict(r, polygon=[[p[0], p[1]] for p in r["polygon"]]) for r in task["rooms"]]})}</figure>
+<p class="meta">Room types: {tlist or '–'}</p>{labs_html}
+<div class="grid"><figure><figcaption>Plan with the model's rooms</figcaption>{overlay_svg(b64, small.width, small.height, task, d.get("labels"))}</figure>
 <figure><figcaption>Room graph (Graphviz, laid out starting from the rooms' plan positions; solid = door, dashed = open; grey = outside)</figcaption>{graph_svg or '<p class="meta">no graph</p>'}</figure></div>
 <details><summary>buildLang</summary><pre>{html.escape(bl)}</pre></details>
 <details><summary>Raw JSON answer</summary><pre>{html.escape(d.get('raw', '') or '')}</pre></details></section>""")
