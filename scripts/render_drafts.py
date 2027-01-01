@@ -1,0 +1,211 @@
+"""Turn model drafts (from tools/annotator/draft.py) into buildLang text and a local HTML page with Graphviz graphs.
+
+    python scripts/render_drafts.py --folder runs/schools/whole --out reports/schools --title "School plans"
+
+For each image in the folder that has annotations/<name>.draft.json:
+  * the model's JSON answer, converted to buildLang (src/floorgraph/buildlang.py);
+  * a Graphviz drawing of the room graph: one node per room, laid out by neato starting from the room's position on the plan, moved
+    apart only where labels would overlap (neato, overlap=prism); solid line = door, dashed = open, grey box = outside;
+  * the plan with the answer's room outlines drawn on top.
+Writes <out>/<title slug>_buildlang.txt (all plans), <out>/<title slug>.html (self-contained) and
+<out>/graphs/<name>.{dot,svg}. Needs Graphviz's `neato` on the PATH.
+"""
+import argparse
+import base64
+import html
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "annotator"))
+from convert import strip_json  # noqa: E402
+from floorgraph.buildlang import task_to_buildlang  # noqa: E402
+from floorgraph.grader import validate_task  # noqa: E402
+
+# one colour per room type (fills; text stays dark)
+TYPE_COL = {"bathroom": "#a8e0e0", "bedroom": "#b9d7f2", "dining": "#f2d4a8", "elevator": "#c8c8d8", "entry": "#c9e6b8",
+            "garage": "#bdbdcc", "hallway": "#e0e0e0", "kitchen": "#f7e08c", "living": "#f4c7a1", "outdoor": "#d4ecc9",
+            "room": "#e6d5f0", "stairs": "#d0c4b4", "storage": "#ddd6c8", "utility": "#e8cfc0", "unknown": "#f2f2f2"}
+IMG_EXT = (".png", ".jpg", ".jpeg")
+
+
+def col(t):
+    return TYPE_COL.get(str(t), "#eeeeee")
+
+
+def centroid(poly):
+    a = cx = cy = 0.0
+    n = len(poly)
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % n]
+        c = x0 * y1 - x1 * y0
+        a += c
+        cx += (x0 + x1) * c
+        cy += (y0 + y1) * c
+    if abs(a) < 1e-9:
+        return sum(p[0] for p in poly) / n, sum(p[1] for p in poly) / n
+    return cx / (3 * a), cy / (3 * a)
+
+
+def edges(task):
+    """Unique connections: (a, b, kind); b may be 'exterior'."""
+    out = {}
+    for r in task["rooms"]:
+        for s in r.get("sides", []):
+            for l in s.get("links", []):
+                l = str(l)
+                kind = "open" if l.startswith("|") else "door"
+                b = l.lstrip("|")
+                key = frozenset((r["id"], b)) if b != "exterior" else (r["id"], "exterior")
+                if key not in out or kind == "door":
+                    out[key] = (r["id"], b, kind)
+    return list(out.values())
+
+
+def to_dot(task, W, H, name):
+    """Room graph with rooms at their plan positions (inches; neato -n2 keeps them)."""
+    scale = 11.0 / max(W, H)  # fit the longer side into ~11 inches
+    pos = {r["id"]: centroid(r["polygon"]) for r in task["rooms"]}
+    lines = [f'graph "{name}" {{', '  graph [outputorder=edgesfirst, splines=true, overlap=prism, overlap_scaling=-2, sep="+3", bgcolor="white"];',
+             '  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=8, margin="0.03,0.01", height=0.2, width=0.3, penwidth=0.6];',
+             '  edge [color="#555555", penwidth=1.1];',
+             # invisible corners: the drawing spans the whole plan, so it lines up with the plan picture
+             f'  corner_a [style=invis, shape=point, width=0, pos="0,0!", pin=true];',
+             f'  corner_b [style=invis, shape=point, width=0, pos="{W * scale:.2f},{H * scale:.2f}!", pin=true];']
+    for r in task["rooms"]:
+        x, y = pos[r["id"]]
+        px, py = x / 1000 * W * scale * 72, (1000 - y) / 1000 * H * scale * 72
+        lines.append(f'  "{r["id"]}" [label="{r["id"]}", fillcolor="{col(r.get("type"))}", pos="{px / 72:.2f},{py / 72:.2f}"];')
+    ext = 0
+    for a, b, kind in edges(task):
+        style = 'style=dashed' if kind == "open" else 'style=solid'
+        if b == "exterior":
+            ext += 1
+            e = f"outside_{ext}"
+            x, y = pos[a]
+            # place the outside marker just beyond the nearest plan edge
+            dx, dy = min((x, -1, 0), (1000 - x, 1, 0), (y, 0, -1), (1000 - y, 0, 1))[1:]
+            ox, oy = x + dx * 60, y + dy * 60
+            px, py = ox / 1000 * W * scale * 72, (1000 - oy) / 1000 * H * scale * 72
+            lines.append(f'  "{e}" [label="outside", shape=box, style="filled", fillcolor="#bbbbbb", fontsize=6, pos="{px / 72:.2f},{py / 72:.2f}"];')
+            lines.append(f'  "{a}" -- "{e}" [{style}, color="#888888"];')
+        elif b in pos:
+            lines.append(f'  "{a}" -- "{b}" [{style}];')
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def overlay_svg(img_b64, W, H, task):
+    polys = []
+    for r in task["rooms"]:
+        pts = " ".join(f"{p[0] / 1000 * W:.1f},{p[1] / 1000 * H:.1f}" for p in r["polygon"])
+        x, y = centroid(r["polygon"])
+        polys.append(f'<polygon points="{pts}" fill="{col(r.get("type"))}" fill-opacity="0.45" stroke="#1f3b73" stroke-width="{max(W, H) / 600:.1f}">'
+                     f'<title>{html.escape(r["id"])} ({html.escape(str(r.get("type")))})</title></polygon>'
+                     f'<text x="{x / 1000 * W:.1f}" y="{y / 1000 * H:.1f}" font-size="{max(W, H) / 90:.0f}" text-anchor="middle" '
+                     f'font-family="Helvetica" fill="#111" paint-order="stroke" stroke="white" stroke-width="{max(W, H) / 400:.1f}">{html.escape(r["id"])}</text>')
+    return (f'<svg viewBox="0 0 {W} {H}" class="plan"><image href="data:image/jpeg;base64,{img_b64}" width="{W}" height="{H}"/>'
+            + "".join(polys) + "</svg>")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--folder", required=True)
+    ap.add_argument("--out", default=os.path.join(ROOT, "reports", "drafts"))
+    ap.add_argument("--title", default="Model drafts")
+    ap.add_argument("--note", default="One whole plan per image, shrunk to 1,024 px.", help="what these drafts are (shown at the top)")
+    ap.add_argument("--sources", default=None, help="optional JSON: image stem -> original file name")
+    a = ap.parse_args()
+    slug = re.sub(r"[^a-z0-9]+", "_", a.title.lower()).strip("_")
+    os.makedirs(os.path.join(a.out, "graphs"), exist_ok=True)
+    sources = json.load(open(a.sources)) if a.sources else {}
+    names = sorted(f for f in os.listdir(a.folder) if f.lower().endswith(IMG_EXT))
+    txt, cards, toc = [], [], []
+    for n in names:
+        stem = os.path.splitext(n)[0]
+        dp = os.path.join(a.folder, "annotations", stem + ".draft.json")
+        if not os.path.exists(dp):
+            continue
+        d = json.load(open(dp))
+        task = d.get("task") or (strip_json(d.get("raw", "")) if d.get("finish_reason") != "length" else None) or {"rooms": []}
+        task, dropped = validate_task(task)
+        im = Image.open(os.path.join(a.folder, n)).convert("RGB")
+        W, H = im.size
+        cut = d.get("finish_reason") == "length"
+        es = edges(task)
+        n_door = sum(k == "door" for *_, k in es)
+        n_open = len(es) - n_door
+        n_ext = sum(b == "exterior" for _, b, _ in es)
+        types = {}
+        for r in task["rooms"]:
+            types[r.get("type")] = types.get(r.get("type"), 0) + 1
+        src = sources.get(stem, n)
+        bl = task_to_buildlang(task, building=stem) if task["rooms"] else "// no usable answer\n"
+        head = (f"// {stem}  (source image: {src})\n// model: {d.get('model')}  ·  {len(task['rooms'])} rooms, {len(es)} connections "
+                f"({n_door} door, {n_open} open; {n_ext} to the outside)  ·  {d.get('generation_tokens')} tokens, {d.get('seconds')} s"
+                + ("  ·  CUT OFF: the answer hit the token limit, nothing usable" if cut else "") + "\n")
+        graph_svg = ""
+        if task["rooms"]:
+            dot = to_dot(task, W, H, stem)
+            dpath = os.path.join(a.out, "graphs", stem + ".dot")
+            open(dpath, "w").write(dot)
+            svg = subprocess.run(["neato", "-Tsvg", dpath], capture_output=True, text=True, check=True).stdout
+            open(os.path.join(a.out, "graphs", stem + ".svg"), "w").write(svg)
+            graph_svg = svg[svg.index("<svg"):]
+        small = im.copy()
+        small.thumbnail((1400, 1400))
+        buf = io.BytesIO()
+        small.save(buf, "JPEG", quality=82)
+        b64 = base64.b64encode(buf.getvalue()).decode()
+        stats = (f"{len(task['rooms'])} rooms · {len(es)} connections ({n_door} door, {n_open} open; {n_ext} to the outside) · "
+                 f"{d.get('generation_tokens')} tokens in {d.get('seconds')} s")
+        warn = ('<p class="warn">The answer hit the 6,500-token limit before closing its JSON, so there is nothing to show. '
+                'The plan is probably too large for one answer; cutting it into pieces would help.</p>' if cut else "")
+        if d.get("tiles"):
+            parts = [f"{html.escape(t['tile'].split('__')[-1].rsplit('.', 1)[0])}: " + ("cut off" if t["cut_off"] else f"{t['rooms']} rooms")
+                     for t in d["tiles"]]
+            stats += " · tiles: " + "; ".join(parts)
+            head = head.rstrip("\n") + f"  ·  tiles: {'; '.join(p_.replace('&amp;', '&') for p_ in parts)}\n"
+        txt.append(head + bl)
+        tlist = ", ".join(f"{html.escape(str(t))} {c}" for t, c in sorted(types.items(), key=lambda x: -x[1]))
+        toc.append(f'<a href="#{stem}">{html.escape(stem)}</a>')
+        cards.append(f"""<section id="{stem}"><h2>{html.escape(stem)}</h2>
+<p class="meta">Source: <code>{html.escape(src)}</code> · {stats}{' · <strong>cut off</strong>' if cut else ''}</p>{warn}
+<p class="meta">Room types: {tlist or '–'}</p>
+<div class="grid"><figure><figcaption>Plan with the model's rooms</figcaption>{overlay_svg(b64, small.width, small.height, {"rooms": [dict(r, polygon=[[p[0], p[1]] for p in r["polygon"]]) for r in task["rooms"]]})}</figure>
+<figure><figcaption>Room graph (Graphviz, laid out starting from the rooms' plan positions; solid = door, dashed = open; grey = outside)</figcaption>{graph_svg or '<p class="meta">no graph</p>'}</figure></div>
+<details><summary>buildLang</summary><pre>{html.escape(bl)}</pre></details>
+<details><summary>Raw JSON answer</summary><pre>{html.escape(d.get('raw', '') or '')}</pre></details></section>""")
+    with open(os.path.join(a.out, f"{slug}_buildlang.txt"), "w") as fh:
+        fh.write("\n\n".join(txt))
+    legend = "".join(f'<span><i style="background:{c}"></i>{t}</span>' for t, c in TYPE_COL.items())
+    doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(a.title)}</title><style>
+body{{font-family:-apple-system,Helvetica,sans-serif;margin:24px auto;max-width:1500px;padding:0 20px;color:#222}}
+h1{{margin-bottom:4px}} h2{{margin-top:36px;border-top:1px solid #ddd;padding-top:16px}}
+.meta{{color:#555;font-size:14px;margin:4px 0}} .warn{{background:#fff3cd;padding:8px 12px;border-radius:6px}}
+.grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}} figure{{margin:0}}
+figcaption{{font-size:13px;color:#555;margin-bottom:4px}} svg{{width:100%;height:auto;border:1px solid #eee;border-radius:6px}}
+pre{{background:#f6f6f6;padding:12px;border-radius:6px;font-size:12px;max-height:600px;overflow:auto}}
+nav a{{margin-right:14px}} .legend span{{margin-right:12px;font-size:13px;white-space:nowrap}}
+.legend i{{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid #aaa}}
+</style></head><body><h1>{html.escape(a.title)}</h1>
+<p class="meta">Answers of the fine-tuned Qwen3.5-4B (4-bit-matched merge, MLX, on the Mac). {html.escape(a.note)}
+The model writes JSON; it is shown here converted to buildLang, as a Graphviz room graph and as outlines on the plan.
+Nothing here has been checked by hand. Local page, not for distribution.</p>
+<p class="legend">{legend}</p><nav>{''.join(toc)}</nav>{''.join(cards)}
+<p class="meta" style="margin-top:40px">Made by <code>scripts/render_drafts.py</code>. buildLang text for all plans: <code>{slug}_buildlang.txt</code>.</p></body></html>"""
+    with open(os.path.join(a.out, f"{slug}.html"), "w") as fh:
+        fh.write(doc)
+    print(f"wrote {os.path.join(a.out, slug + '.html')} and {slug}_buildlang.txt ({len(cards)} plans)")
+
+
+if __name__ == "__main__":
+    main()
