@@ -137,6 +137,14 @@ def score_tile(ref_ed, W, H, tile, ann_dir):
     row.update(has_draft=True, cut_off=d.get("finish_reason") == "length", seconds=d.get("seconds"),
                tokens=d.get("generation_tokens"), n_pred_rooms=len(pred["rooms"]), n_ignored=n_ignored,
                **{k: rm[k] for k in COLS if k in rm}, **{k: m[k] for k in COLS if k in m})
+    # counts, for pooling over tiles
+    gtype = {r["id"]: r.get("type") for r in gt["rooms"]}
+    tf = det.get("types_for_gt", {})
+    known = [g for g in tf if gtype.get(g) not in (None, "unknown")]
+    row.update(n_type_known=len(known), n_type_ok=sum(gtype[g] in tf[g] for g in known),
+               **{k: rm[k] for k in ("n_gt_credited", "n_pred_credited", "n_region_gt_edges", "n_region_pred_edges",
+                                     "n_region_edge_tp") if k in rm},
+               **{k: m[k] for k in ("n_gt_edges", "n_pred_edges", "n_edge_tp") if k in m})
     if not gt["rooms"] and not pred["rooms"]:  # nothing expected, nothing drawn: not scored
         row.update({k: np.nan for k in COLS})
     return row, set(det["credited_gt"]), expected

@@ -40,6 +40,13 @@ semantic-floorplans/
 
 ## Step 1: zoom/crop test (2–3 plans)
 
+**What the CubiCasa crop test found** (main report, "Crop test"): on CubiCasa-sized plans at 1,024 px, whole plans drafted best.
+- Tiles lost room types (context) and hid connections that cross the cuts.
+- Tiles only helped a plan too big for one answer.
+- Enlarging small tiles (zoom ×2.7) helped them, but not enough to beat the whole plan.
+
+So start from the whole plan, and test cutting on your own plans only if they're much larger, denser or higher-resolution than CubiCasa's, or if their whole-plan drafts get cut off.
+
 **Question:** how much of a plan should the model see at once?
 - The model was trained on whole CubiCasa plans of about 5–25 rooms, shown at 1,024 px.
 - Bigger, denser plans get less accurate and can run out of room in the answer.
@@ -103,8 +110,6 @@ semantic-floorplans/
 
 ## Notes
 
-- **Which model drafts:**
-  - `draft.py` uses `checkpoints/qwen3.5-4b-floorplan-mlx` by default.
-  - A 4-bit-matched version, `checkpoints/qwen3.5-4b-floorplan-nf4-mlx`, is being tested on the benchmark (see `reports/mac_vs_3080.md`). If it does better, pass `--model checkpoints/qwen3.5-4b-floorplan-nf4-mlx`, and use the same model for every variant of the zoom test.
+- **Which model drafts:** `draft.py` uses the 4-bit-matched merge, `checkpoints/qwen3.5-4b-floorplan-nf4-mlx`, by default. On the test set it scores the same as the 3080 model; the older plain merge scored lower (`reports/mac_vs_3080.md`). Use the same model for every variant of the zoom test.
 - **One model run at a time:** drafting while another model run uses the Mac slows both down.
 - **Joining tiles back into a whole-plan graph** (merging rooms seen in two tiles) isn't built yet. The pilot doesn't need it.

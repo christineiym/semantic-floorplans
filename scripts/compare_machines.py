@@ -3,7 +3,9 @@
     python scripts/compare_machines.py --split test
 
 Pairs (Mac vs. 3080): trained (mac_merged vs gpu4b_best), untrained strict (mac_base vs gpu4b_base),
-untrained format-repaired (mac_base_lenient vs gpu4b_base_lenient; made by compare_models.py).
+untrained format-repaired (mac_base_lenient vs gpu4b_base_lenient; made by compare_models.py), trained with the
+4-bit-matched merge (mac_merged_nf4 vs gpu4b_best), and the two Mac merges against each other (in that pair "3080"
+in column names means the plain bf16 merge).
 Writes reports/machines_<split>.json and runs/<split>/machines_<pair>.csv (per image, with text similarity).
 """
 import argparse
@@ -22,7 +24,9 @@ from compare_models import compare  # noqa: E402
 from floorgraph.grader import is_cut_off  # noqa: E402
 
 PAIRS = [("trained", "mac_merged", "gpu4b_best"), ("untrained_strict", "mac_base", "gpu4b_base"),
-         ("untrained_lenient", "mac_base_lenient", "gpu4b_base_lenient")]
+         ("untrained_lenient", "mac_base_lenient", "gpu4b_base_lenient"),
+         # trained model merged into an NF4-rounded base (scripts/merge_adapter.py --match-4bit); the last pair is Mac vs Mac
+         ("trained_nf4", "mac_merged_nf4", "gpu4b_best"), ("nf4_vs_bf16_merge", "mac_merged_nf4", "mac_merged")]
 
 
 def per_image(split, mac, ref):
@@ -53,6 +57,8 @@ def main():
     rng = np.random.default_rng(a.seed)
     out = {}
     for name, mac, ref in PAIRS:
+        if not all(os.path.exists(os.path.join(ROOT, "runs", a.split, f"graded_{m}.csv")) for m in (mac, ref)):
+            print(f"skip {name}: not graded"); continue
         res = compare(a.split, mac, ref, rng)  # "a" = Mac, "b" = 3080; diff = Mac - 3080
         df = per_image(a.split, mac, ref)
         df.to_csv(os.path.join(ROOT, "runs", a.split, f"machines_{name}.csv"), index=False)

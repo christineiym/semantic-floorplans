@@ -2,7 +2,9 @@
 
     .venv-mlx/bin/python tools/annotator/draft.py --folder ~/floorplans_to_check
 
-Uses the fine-tuned model converted for MLX (checkpoints/qwen3.5-4b-floorplan-mlx; see scripts/merge_adapter.py).
+Uses the fine-tuned model converted for MLX, merged into a 4-bit-rounded base as in training
+(checkpoints/qwen3.5-4b-floorplan-nf4-mlx; scripts/merge_adapter.py --match-4bit). It scores like the 3080 model on the
+test set; the older plain merge (checkpoints/qwen3.5-4b-floorplan-mlx) scores lower (reports/mac_vs_3080.md).
 Each image is shrunk to 1,024 px on its long side first, the size the model was trained on. Drafts go to
 <folder>/annotations/<name>.draft.json. About 1.5-2 minutes per image on an M3 Pro. Safe to stop and re-run:
 images that already have a draft are skipped (use --redo to replace them).
@@ -37,7 +39,7 @@ def first_json(raw):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--folder", required=True)
-    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "qwen3.5-4b-floorplan-mlx"))
+    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "qwen3.5-4b-floorplan-nf4-mlx"))
     ap.add_argument("--max-side", type=int, default=1024)
     ap.add_argument("--max-tokens", type=int, default=6500)
     ap.add_argument("--redo", action="store_true", help="replace existing drafts")

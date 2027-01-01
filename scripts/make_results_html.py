@@ -1134,6 +1134,95 @@ but their loss picked the trained model's checkpoint (the final step won, so the
 </section>"""
 
 
+GRID_NAME = {"1x1": "whole plan", "2x2": "2×2", "2x2up": "2×2 enlarged", "3x3": "3×3", "3x3up": "3×3 enlarged"}
+
+
+def crop_section():
+    """Section 7: the crop test (reports/crop_test.json, from scripts/crop_test.py)."""
+    p = os.path.join(ROOT, "reports", "crop_test.json")
+    if not os.path.exists(p):
+        return ""
+    R = json.load(open(p))
+    G = {(g["difficulty"], g["grid"]): g for g in R["groups"]}
+    grids = ["1x1", "2x2", "2x2up", "3x3", "3x3up"]
+    zoom = {g: G[("all", g)]["zoom"] for g in grids}  # detail per room relative to the whole plan, as the model sees it
+    zs = lambda z: f"{z:.2f}".rstrip("0").rstrip(".")  # noqa: E731
+    name = lambda g: f"{GRID_NAME[g]} · zoom ×{zs(zoom[g])}"  # noqa: E731
+    labs = [name(g) for g in grids]
+    series = [("rooms (F1)", "var(--series-1)"), ("room types correct", "var(--series-2)"), ("connections (F1)", "var(--series-3)")]
+    key = {"rooms (F1)": "room_f1", "room types correct": "type_acc", "connections (F1)": "conn_f1"}
+    charts = []
+    for dif, title in (("large", "Large plans (6 plans, 14–34 rooms)"), ("medium", "Medium plans (4 plans, 9–13 rooms)")):
+        vals = {(name(g), sname): G[(dif, g)][key[sname]] for g in grids for sname, _ in series}
+        charts.append(f"<h3>{title}</h3>" + multi_columns(labs, series, vals, height=150, ylabel="pooled over all tiles of each grid",
+                                                           tipf=lambda l, s_, v: f"{l}, {s_}: {100 * v:.0f}%"))
+    rows = "".join(
+        f"<tr><td>{dif}</td><td>{GRID_NAME[g]}</td><td class='num'>×{zs(zoom[g])}</td><td class='num'>{G[(dif, g)]['tiles']}</td>"
+        f"<td class='num'>{G[(dif, g)]['room_f1']:.2f}</td><td class='num'>{100 * G[(dif, g)]['type_acc']:.0f}%</td>"
+        f"<td class='num'>{G[(dif, g)]['conn_f1']:.2f}</td><td class='num'>{100 * G[(dif, g)]['rooms_found_whole_plan']:.0f}%</td>"
+        f"<td class='num'>{100 * G[(dif, g)]['conns_inside_a_tile']:.0f}%</td><td class='num'>{G[(dif, g)]['rooms_never_whole']}</td>"
+        f"<td class='num'>{G[(dif, g)]['cut_off']}</td><td class='num'>{G[(dif, g)]['minutes']:.0f}</td></tr>"
+        for dif in ("large", "medium", "all") for g in grids)
+    wl = "".join(f"<tr><td>{name(r['grid'])}</td>" + "".join(f"<td class='num'>{' / '.join(map(str, r[k]))}</td>"
+                 for k in ("room_f1", "type_acc", "conn_f1", "rooms_found_whole_plan")) + "</tr>" for r in R["vs_whole_plan"])
+    pp = pd.DataFrame(R["per_plan"]).merge(pd.DataFrame(R["plans"]), on="plan")
+    prow = ""
+    for plan, d in pp.sort_values(["difficulty", "n_rooms"], ascending=[True, False]).groupby("plan", sort=False):
+        d = d.set_index("grid")
+        r0 = d.iloc[0]
+        prow += (f"<tr><td>{plan}</td><td>{r0.difficulty}, {r0['style']}</td><td class='num'>{r0.n_rooms}</td>" +
+                 "".join(f"<td class='num'>{d.loc[g, 'room_f1']:.2f} / {d.loc[g, 'conn_f1']:.2f}</td>" for g in grids) + "</tr>")
+    a1, a2, a3u = G[("all", "1x1")], G[("all", "2x2")], G[("all", "3x3up")]
+    big = pp[(pp.plan == "cc105")].set_index("grid")
+    return f"""<section id="crops"><h2>7. Crop test: whole plan or tiles?</h2>
+<p><strong>Question.</strong> Would the model draft a plan better if it saw it in pieces? The answer matters for the correction tool,
+where real plans are often larger and denser than CubiCasa's. Ten held-out test plans (6 large, 4 medium; each a different plan, both styles)
+were cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
+<em>as cut</em> (fewer rooms per image, same detail, because CubiCasa images are already 1,024 px) and <em>enlarged</em> to 1,024 px
+(fewer rooms and more detail).</p>
+<p><strong>Zoom</strong> is the detail per room relative to the whole plan, as the model sees it (after shrinking to 1,024 px). It is ×1 for the whole plan and for tiles as cut,
+×{zs(zoom['2x2up'])} for 2×2 tiles enlarged and ×{zs(zoom['3x3up'])} for 3×3 tiles enlarged. On a large scan, tiles as cut would also zoom in; here they can't.</p>
+<p>The trained model ran all 260 tiles on the 3080, exactly as in the benchmark; the whole-plan answers are its
+test-set answers.</p>
+<p><strong>Scoring.</strong> The ground truth is clipped to each tile:</p>
+<ul>
+<li>A room at least half inside the tile is expected there, cut to the tile edge.</li>
+<li>A smaller sliver is ignored, in the ground truth and in the answer.</li>
+<li>Connections count when both rooms are expected and the doorway is inside the tile.</li>
+<li>Connections to the outside are left out, since a tile's edge isn't the building's outside. The same applies to the whole-plan row here.</li>
+</ul>
+<p>Counts are pooled over all tiles, under the region grade.</p>
+<div class="summary"><strong>Result: on CubiCasa-sized plans, the whole plan is best.</strong>
+<ul>
+<li><strong>Rooms:</strong> F1 {a1['room_f1']:.2f} on the whole plan against {a2['room_f1']:.2f} for the best grid (2×2).</li>
+<li><strong>Room types:</strong> {100 * a1['type_acc']:.0f}% correct against {100 * a2['type_acc']:.0f}%. With most of the flat cut away, a living room becomes "room" or
+"garage"; context matters for types.</li>
+<li><strong>Connections:</strong> {a1['conn_f1']:.2f} against {a2['conn_f1']:.2f}. Cuts also hide connections: only {100 * a2['conns_inside_a_tile']:.0f}% (2×2) and
+{100 * a3u['conns_inside_a_tile']:.0f}% (3×3) of a plan's connections lie whole inside any tile.</li>
+<li><strong>Enlarging</strong> helps 3×3 tiles but not 2×2 ones; neither beats the whole plan.</li>
+<li><strong>The exception is a plan too big for one answer.</strong> The largest plan (cc105, 34 rooms) looped and was cut off as a whole, scoring 0.
+Its 2×2 tiles found {100 * big.loc['2x2', 'rooms_found_whole_plan']:.0f}% of its rooms, and its enlarged 3×3 tiles {100 * big.loc['3x3up', 'rooms_found_whole_plan']:.0f}%.</li>
+</ul>
+<strong>For the correction tool:</strong> draft whole plans; cut only plans whose whole-plan answer runs out of room, into as few pieces as needed.
+These are CubiCasa plans at 1,024 px. Real, higher-resolution scans may behave differently, which is what the annotation zoom test checks
+(<code>tools/annotator/HITL_FOLDERS.md</code>).</div>
+<div class="legend">{''.join(f'<span><i style="background:{c}"></i>{esc(s_)}</span>' for s_, c in series)}</div>
+{''.join(charts)}
+<details><summary>Table view</summary>
+<table><thead><tr><th>Plans</th><th>Grid</th><th>Zoom</th><th>Tiles</th><th>Rooms F1</th><th>Types correct</th><th>Connections F1</th>
+<th>Plan's rooms found in some tile</th><th>Plan's connections inside some tile</th><th>Rooms too big for any tile</th><th>Cut off</th><th>Minutes (3080)</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<p class="note">"Plan's rooms found in some tile": of the rooms at least half inside some tile, the share credited by at least one tile (mean over plans).
+Connections F1 counts only connections inside a tile, so it doesn't include the ones the cuts hide.</p></details>
+<details><summary>Per plan: tiles better / same / worse than the whole plan</summary>
+<table><thead><tr><th>Grid</th><th>Rooms F1</th><th>Types correct</th><th>Connections F1</th><th>Rooms found in some tile</th></tr></thead><tbody>{wl}</tbody></table>
+<p class="note">10 plans. With this few plans, the counts show direction only; no significance tests.</p></details>
+<details><summary>Per plan: rooms F1 / connections F1</summary>
+<table><thead><tr><th>Plan</th><th>Size, style</th><th>Rooms</th>{''.join(f'<th>{name(g)}</th>' for g in grids)}</tr></thead><tbody>{prow}</tbody></table></details>
+<p class="note">Rebuild: <code>python scripts/crop_test.py import</code> (after copying <code>preds/crop_test.csv</code> back from the 3080), then this page.</p>
+</section>"""
+
+
 def examples_section(slug, base):
     rooms = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"rooms_{slug}.csv")) for s in ("val", "test")}
     graded = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"graded_{slug}.csv")) for s in ("val", "test")}
@@ -1146,7 +1235,7 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>7. Examples</h2>',
+    h = ['<section id="examples"><h2>8. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
          'Coloured by the region grade (section 3). '
          f'<span><i style="background:{EDGE_OK}"></i>ground truth: room credited</span>'
@@ -1319,14 +1408,14 @@ and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_ed
 spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base), crop_section(),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,
