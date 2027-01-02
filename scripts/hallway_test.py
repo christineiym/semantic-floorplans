@@ -12,6 +12,8 @@ Whole plan = the trained model's answer on the Mac (4-bit-matched merge, runs/te
 regions are drafted by the same model. Everything is graded as a whole plan against the ground truth, with outside
 links removed on both sides (crops can't tell a cut edge from the outside). "Without corridors" also removes the true
 corridor rooms, and answer rooms lying mostly on them, so it measures the other rooms and their connections.
+Writes runs/hallway_test/scores.csv, runs/hallway_test/answers/<plan>__{gt,whole,tiles,hallway}.json (outside links
+removed, as graded; used for the report's pictures) and reports/hallway_test.json.
 """
 import argparse
 import json
@@ -148,8 +150,12 @@ def grade(a):
                 "tiles": sum(json.load(open(os.path.join(OUT, "tiles", "annotations", t["image"][:-4] + ".draft.json"))).get("finish_reason") == "length"
                              for t in tile_idx[m["plan"]]["tiles"])}
         gt_nc = drop_on(json.loads(json.dumps(gt_full)), cpolys, W, H)
+        ans = os.path.join(OUT, "answers")
+        os.makedirs(ans, exist_ok=True)
+        json.dump(gt_full, open(os.path.join(ans, f"{m['plan']}__gt.json"), "w"))
         for name, t in (("whole", t_whole), ("tiles", t_tiles), ("hallway", t_hall)):
             t = strip_ext(t)
+            json.dump(t, open(os.path.join(ans, f"{m['plan']}__{name}.json"), "w"))
             rows.append({"plan": m["plan"], "method": name, "set": "all rooms", "seconds": secs[name], "cut_off": cut_[name], **score(t, gt_full)})
             rows.append({"plan": m["plan"], "method": name, "set": "without corridors", "seconds": secs[name], "cut_off": cut_[name],
                          **score(drop_on(json.loads(json.dumps(t)), cpolys, W, H), gt_nc)})

@@ -200,7 +200,7 @@ def stitch_with_corridors(entry, ann, corridors, footprint, corridor_type="hallw
                     bar = "|" if str(l).startswith("|") else ""
                     tgt = str(l).lstrip("|")
                     if tgt == EXTERIOR:
-                        if footprint.exterior.distance(Point(mid)) <= EDGE * L:
+                        if footprint.boundary.distance(Point(mid)) <= EDGE * L:
                             links.append(bar + EXTERIOR)
                     elif tgt in local and local[tgt][0] != uid:
                         links.append(bar + local[tgt][0])

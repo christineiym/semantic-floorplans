@@ -1,0 +1,2252 @@
+{
+ "plans": [
+  {
+   "img_index": 114,
+   "plan": "cc114",
+   "difficulty": "large",
+   "style": "original",
+   "W": 1024,
+   "H": 443,
+   "rooms": 21,
+   "corridors": [
+    {
+     "id": "living_1",
+     "type": "living",
+     "polygon": [
+      [
+       112.64,
+       76.639
+      ],
+      [
+       112.64,
+       190.047
+      ],
+      [
+       270.336,
+       190.047
+      ],
+      [
+       270.336,
+       184.28799999999998
+      ],
+      [
+       279.552,
+       184.28799999999998
+      ],
+      [
+       279.552,
+       106.32
+      ],
+      [
+       269.312,
+       106.32
+      ],
+      [
+       269.312,
+       102.77600000000001
+      ],
+      [
+       284.672,
+       102.77600000000001
+      ],
+      [
+       284.672,
+       140.874
+      ],
+      [
+       323.584,
+       140.874
+      ],
+      [
+       323.584,
+       76.639
+      ],
+      [
+       112.64,
+       76.639
+      ]
+     ]
+    },
+    {
+     "id": "unknown_2",
+     "type": "unknown",
+     "polygon": [
+      [
+       766.976,
+       45.629
+      ],
+      [
+       766.976,
+       163.024
+      ],
+      [
+       736.256,
+       194.477
+      ],
+      [
+       669.696,
+       194.477
+      ],
+      [
+       669.696,
+       283.963
+      ],
+      [
+       765.952,
+       284.406
+      ],
+      [
+       765.952,
+       341.11
+      ],
+      [
+       802.816,
+       341.11
+      ],
+      [
+       803.84,
+       45.629
+      ],
+      [
+       766.976,
+       45.629
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 125,
+   "plan": "cc125",
+   "difficulty": "large",
+   "style": "clean",
+   "W": 959,
+   "H": 1024,
+   "rooms": 22,
+   "corridors": [
+    {
+     "id": "entry_1",
+     "type": "entry",
+     "polygon": [
+      [
+       323.183,
+       283.648
+      ],
+      [
+       323.183,
+       505.856
+      ],
+      [
+       729.799,
+       505.856
+      ],
+      [
+       729.799,
+       442.368
+      ],
+      [
+       386.47700000000003,
+       443.392
+      ],
+      [
+       386.47700000000003,
+       283.648
+      ],
+      [
+       323.183,
+       283.648
+      ]
+     ]
+    },
+    {
+     "id": "room_4",
+     "type": "room",
+     "polygon": [
+      [
+       203.308,
+       648.192
+      ],
+      [
+       203.308,
+       819.2
+      ],
+      [
+       292.495,
+       819.2
+      ],
+      [
+       292.495,
+       710.656
+      ],
+      [
+       663.6279999999999,
+       710.656
+      ],
+      [
+       663.6279999999999,
+       648.192
+      ],
+      [
+       203.308,
+       648.192
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 115,
+   "plan": "cc115",
+   "difficulty": "large",
+   "style": "original",
+   "W": 1024,
+   "H": 792,
+   "rooms": 22,
+   "corridors": [
+    {
+     "id": "unknown_8",
+     "type": "unknown",
+     "polygon": [
+      [
+       473.088,
+       335.01599999999996
+      ],
+      [
+       473.088,
+       394.416
+      ],
+      [
+       958.464,
+       394.416
+      ],
+      [
+       958.464,
+       335.01599999999996
+      ],
+      [
+       473.088,
+       335.01599999999996
+      ]
+     ]
+    }
+   ],
+   "regions": 5
+  },
+  {
+   "img_index": 108,
+   "plan": "cc108",
+   "difficulty": "large",
+   "style": "original",
+   "W": 720,
+   "H": 1024,
+   "rooms": 14,
+   "corridors": [
+    {
+     "id": "unknown_1",
+     "type": "unknown",
+     "polygon": [
+      [
+       123.12,
+       544.768
+      ],
+      [
+       123.12,
+       866.304
+      ],
+      [
+       182.16,
+       867.328
+      ],
+      [
+       182.16,
+       544.768
+      ],
+      [
+       123.12,
+       544.768
+      ]
+     ]
+    },
+    {
+     "id": "unknown_3",
+     "type": "unknown",
+     "polygon": [
+      [
+       382.32,
+       528.384
+      ],
+      [
+       382.32,
+       943.104
+      ],
+      [
+       431.28,
+       943.104
+      ],
+      [
+       431.28,
+       773.12
+      ],
+      [
+       488.16,
+       773.12
+      ],
+      [
+       488.16,
+       528.384
+      ],
+      [
+       382.32,
+       528.384
+      ]
+     ]
+    }
+   ],
+   "regions": 3
+  },
+  {
+   "img_index": 137,
+   "plan": "cc137",
+   "difficulty": "large",
+   "style": "clean",
+   "W": 1024,
+   "H": 779,
+   "rooms": 16,
+   "corridors": [
+    {
+     "id": "unknown_1",
+     "type": "unknown",
+     "polygon": [
+      [
+       344.064,
+       22.591
+      ],
+      [
+       344.064,
+       192.413
+      ],
+      [
+       248.832,
+       192.413
+      ],
+      [
+       248.832,
+       253.954
+      ],
+      [
+       252.928,
+       253.954
+      ],
+      [
+       252.928,
+       261.744
+      ],
+      [
+       41.984,
+       261.744
+      ],
+      [
+       41.984,
+       322.506
+      ],
+      [
+       380.928,
+       322.506
+      ],
+      [
+       380.928,
+       22.591
+      ],
+      [
+       344.064,
+       22.591
+      ]
+     ]
+    },
+    {
+     "id": "unknown_3",
+     "type": "unknown",
+     "polygon": [
+      [
+       141.312,
+       535.173
+      ],
+      [
+       141.312,
+       608.399
+      ],
+      [
+       527.36,
+       608.399
+      ],
+      [
+       527.36,
+       535.173
+      ],
+      [
+       141.312,
+       535.173
+      ]
+     ]
+    }
+   ],
+   "regions": 6
+  },
+  {
+   "img_index": 55,
+   "plan": "cc055",
+   "difficulty": "medium",
+   "style": "original",
+   "W": 1024,
+   "H": 713,
+   "rooms": 13,
+   "corridors": [
+    {
+     "id": "unknown_1",
+     "type": "unknown",
+     "polygon": [
+      [
+       245.76,
+       358.639
+      ],
+      [
+       245.76,
+       566.1220000000001
+      ],
+      [
+       360.448,
+       566.1220000000001
+      ],
+      [
+       360.448,
+       458.459
+      ],
+      [
+       323.584,
+       458.459
+      ],
+      [
+       323.584,
+       357.926
+      ],
+      [
+       245.76,
+       358.639
+      ]
+     ]
+    },
+    {
+     "id": "unknown_5",
+     "type": "unknown",
+     "polygon": [
+      [
+       794.624,
+       181.102
+      ],
+      [
+       794.624,
+       276.644
+      ],
+      [
+       559.104,
+       276.644
+      ],
+      [
+       559.104,
+       358.639
+      ],
+      [
+       834.56,
+       358.639
+      ],
+      [
+       834.56,
+       301.599
+      ],
+      [
+       948.224,
+       301.599
+      ],
+      [
+       948.224,
+       181.102
+      ],
+      [
+       794.624,
+       181.102
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 142,
+   "plan": "cc142",
+   "difficulty": "large",
+   "style": "clean",
+   "W": 1024,
+   "H": 736,
+   "rooms": 29,
+   "corridors": [
+    {
+     "id": "living_1",
+     "type": "living",
+     "polygon": [
+      [
+       676.864,
+       336.35200000000003
+      ],
+      [
+       676.864,
+       474.72
+      ],
+      [
+       697.344,
+       474.72
+      ],
+      [
+       697.344,
+       479.872
+      ],
+      [
+       696.32,
+       479.872
+      ],
+      [
+       696.32,
+       561.568
+      ],
+      [
+       790.528,
+       561.568
+      ],
+      [
+       790.528,
+       336.35200000000003
+      ],
+      [
+       676.864,
+       336.35200000000003
+      ]
+     ]
+    },
+    {
+     "id": "room_3",
+     "type": "room",
+     "polygon": [
+      [
+       48.128,
+       163.392
+      ],
+      [
+       48.128,
+       284.832
+      ],
+      [
+       295.936,
+       284.832
+      ],
+      [
+       295.936,
+       253.18399999999997
+      ],
+      [
+       222.208,
+       253.18399999999997
+      ],
+      [
+       222.208,
+       250.97600000000003
+      ],
+      [
+       292.864,
+       250.97600000000003
+      ],
+      [
+       292.864,
+       220.064
+      ],
+      [
+       193.536,
+       220.064
+      ],
+      [
+       193.536,
+       163.392
+      ],
+      [
+       48.128,
+       163.392
+      ]
+     ]
+    },
+    {
+     "id": "entry_3",
+     "type": "entry",
+     "polygon": [
+      [
+       628.736,
+       219.328
+      ],
+      [
+       628.736,
+       249.50400000000002
+      ],
+      [
+       734.208,
+       249.50400000000002
+      ],
+      [
+       758.784,
+       274.528
+      ],
+      [
+       758.784,
+       302.496
+      ],
+      [
+       850.944,
+       302.496
+      ],
+      [
+       850.944,
+       228.16
+      ],
+      [
+       804.864,
+       228.16
+      ],
+      [
+       804.864,
+       219.328
+      ],
+      [
+       628.736,
+       219.328
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 69,
+   "plan": "cc069",
+   "difficulty": "medium",
+   "style": "original",
+   "W": 1024,
+   "H": 663,
+   "rooms": 12,
+   "corridors": [
+    {
+     "id": "entry_1",
+     "type": "entry",
+     "polygon": [
+      [
+       155.648,
+       282.438
+      ],
+      [
+       155.648,
+       421.005
+      ],
+      [
+       20.48,
+       421.005
+      ],
+      [
+       20.48,
+       485.979
+      ],
+      [
+       223.232,
+       485.979
+      ],
+      [
+       223.232,
+       282.438
+      ],
+      [
+       155.648,
+       282.438
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 138,
+   "plan": "cc138",
+   "difficulty": "large",
+   "style": "clean",
+   "W": 1024,
+   "H": 752,
+   "rooms": 16,
+   "corridors": [
+    {
+     "id": "unknown_1",
+     "type": "unknown",
+     "polygon": [
+      [
+       553.984,
+       367.728
+      ],
+      [
+       553.984,
+       395.552
+      ],
+      [
+       515.072,
+       395.552
+      ],
+      [
+       515.072,
+       454.96
+      ],
+      [
+       819.2,
+       454.96
+      ],
+      [
+       819.2,
+       367.728
+      ],
+      [
+       553.984,
+       367.728
+      ]
+     ]
+    }
+   ],
+   "regions": 4
+  },
+  {
+   "img_index": 104,
+   "plan": "cc104",
+   "difficulty": "large",
+   "style": "original",
+   "W": 618,
+   "H": 1024,
+   "rooms": 17,
+   "corridors": [
+    {
+     "id": "entry_1",
+     "type": "entry",
+     "polygon": [
+      [
+       151.41,
+       683.008
+      ],
+      [
+       151.41,
+       685.056
+      ],
+      [
+       96.408,
+       685.056
+      ],
+      [
+       96.408,
+       732.16
+      ],
+      [
+       85.902,
+       732.16
+      ],
+      [
+       85.902,
+       736.256
+      ],
+      [
+       146.46599999999998,
+       736.256
+      ],
+      [
+       146.46599999999998,
+       740.352
+      ],
+      [
+       82.81200000000001,
+       740.352
+      ],
+      [
+       82.81200000000001,
+       783.36
+      ],
+      [
+       145.84799999999998,
+       783.36
+      ],
+      [
+       145.84799999999998,
+       785.408
+      ],
+      [
+       191.58,
+       785.408
+      ],
+      [
+       191.58,
+       822.272
+      ],
+      [
+       195.288,
+       822.272
+      ],
+      [
+       195.288,
+       953.344
+      ],
+      [
+       246.58200000000002,
+       953.344
+      ],
+      [
+       245.964,
+       783.36
+      ],
+      [
+       291.69599999999997,
+       783.36
+      ],
+      [
+       291.69599999999997,
+       683.008
+      ],
+      [
+       151.41,
+       683.008
+      ]
+     ]
+    }
+   ],
+   "regions": 3
+  }
+ ],
+ "summary": [
+  {
+   "set": "all rooms",
+   "method": "hallway",
+   "plans": 10,
+   "region_f1": 0.9077577664,
+   "region_edge_f1": 0.7759328691,
+   "room_f1": 0.8876618366,
+   "edge_f1": 0.6531844811,
+   "type_acc": 0.6171011909,
+   "rooms_credited": "162/182",
+   "pooled_conn_f1": 0.7524752475,
+   "cut_off": 0,
+   "minutes": 27.5483333333
+  },
+  {
+   "set": "all rooms",
+   "method": "tiles",
+   "plans": 10,
+   "region_f1": 0.8088469728,
+   "region_edge_f1": 0.5697486452,
+   "room_f1": 0.7727016842,
+   "edge_f1": 0.4410641659,
+   "type_acc": 0.56910831,
+   "rooms_credited": "141/182",
+   "pooled_conn_f1": 0.5547945205,
+   "cut_off": 0,
+   "minutes": 23.8066666667
+  },
+  {
+   "set": "all rooms",
+   "method": "whole",
+   "plans": 10,
+   "region_f1": 0.7983254155,
+   "region_edge_f1": 0.607704296,
+   "room_f1": 0.7603569643,
+   "edge_f1": 0.4218848403,
+   "type_acc": 0.6092574093,
+   "rooms_credited": "140/182",
+   "pooled_conn_f1": 0.5913621262,
+   "cut_off": 0,
+   "minutes": 20.8196745555
+  },
+  {
+   "set": "without corridors",
+   "method": "hallway",
+   "plans": 10,
+   "region_f1": 0.8977265496,
+   "region_edge_f1": 0.6845254161,
+   "room_f1": 0.8756960702,
+   "edge_f1": 0.6135932151,
+   "type_acc": 0.6034920635,
+   "rooms_credited": "145/165",
+   "pooled_conn_f1": 0.7005649718,
+   "cut_off": 0,
+   "minutes": 27.5483333333
+  },
+  {
+   "set": "without corridors",
+   "method": "tiles",
+   "plans": 10,
+   "region_f1": 0.8041724751,
+   "region_edge_f1": 0.5318609169,
+   "room_f1": 0.782444885,
+   "edge_f1": 0.4487364264,
+   "type_acc": 0.5646428571,
+   "rooms_credited": "126/165",
+   "pooled_conn_f1": 0.5476190476,
+   "cut_off": 0,
+   "minutes": 23.8066666667
+  },
+  {
+   "set": "without corridors",
+   "method": "whole",
+   "plans": 10,
+   "region_f1": 0.8139496349,
+   "region_edge_f1": 0.5403158323,
+   "room_f1": 0.7787719431,
+   "edge_f1": 0.4268811493,
+   "type_acc": 0.6101029526,
+   "rooms_credited": "128/165",
+   "pooled_conn_f1": 0.5909090909,
+   "cut_off": 0,
+   "minutes": 20.8196745555
+  }
+ ],
+ "hallway_vs": [
+  {
+   "set": "all rooms",
+   "vs": "whole",
+   "metric": "region_f1",
+   "better": 9,
+   "same": 0,
+   "worse": 1,
+   "mean_diff": 0.10943239999999999
+  },
+  {
+   "set": "all rooms",
+   "vs": "whole",
+   "metric": "region_edge_f1",
+   "better": 8,
+   "same": 0,
+   "worse": 2,
+   "mean_diff": 0.1682286
+  },
+  {
+   "set": "all rooms",
+   "vs": "tiles",
+   "metric": "region_f1",
+   "better": 9,
+   "same": 1,
+   "worse": 0,
+   "mean_diff": 0.0989108
+  },
+  {
+   "set": "all rooms",
+   "vs": "tiles",
+   "metric": "region_edge_f1",
+   "better": 8,
+   "same": 0,
+   "worse": 2,
+   "mean_diff": 0.20618420000000004
+  },
+  {
+   "set": "without corridors",
+   "vs": "whole",
+   "metric": "region_f1",
+   "better": 8,
+   "same": 1,
+   "worse": 1,
+   "mean_diff": 0.083777
+  },
+  {
+   "set": "without corridors",
+   "vs": "whole",
+   "metric": "region_edge_f1",
+   "better": 7,
+   "same": 0,
+   "worse": 3,
+   "mean_diff": 0.14420950000000002
+  },
+  {
+   "set": "without corridors",
+   "vs": "tiles",
+   "metric": "region_f1",
+   "better": 8,
+   "same": 1,
+   "worse": 1,
+   "mean_diff": 0.0935541
+  },
+  {
+   "set": "without corridors",
+   "vs": "tiles",
+   "metric": "region_edge_f1",
+   "better": 9,
+   "same": 0,
+   "worse": 1,
+   "mean_diff": 0.1526644
+  }
+ ],
+ "per_plan": [
+  {
+   "plan": "cc114",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 167.713157177,
+   "cut_off": 0,
+   "region_f1": 0.7207207207,
+   "region_recall": 0.7142857143,
+   "region_precision": 0.7272727273,
+   "region_type_acc": 0.8571428571,
+   "region_edge_f1": 0.6470588235,
+   "room_f1": 0.6511627907,
+   "edge_f1": 0.2631578947,
+   "dir_acc": 0.9,
+   "n_gt": 21,
+   "n_pred": 22,
+   "credited": 15,
+   "n_region_gt_edges": 17,
+   "n_region_pred_edges": 17,
+   "n_region_edge_tp": 11
+  },
+  {
+   "plan": "cc114",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 167.713157177,
+   "cut_off": 0,
+   "region_f1": 0.7433628319,
+   "region_recall": 0.7368421053,
+   "region_precision": 0.75,
+   "region_type_acc": 0.8461538462,
+   "region_edge_f1": 0.48,
+   "room_f1": 0.6666666667,
+   "edge_f1": 0.275862069,
+   "dir_acc": 1.0,
+   "n_gt": 19,
+   "n_pred": 20,
+   "credited": 14,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 6
+  },
+  {
+   "plan": "cc114",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 217.2,
+   "cut_off": 0,
+   "region_f1": 0.8534759358,
+   "region_recall": 0.9047619048,
+   "region_precision": 0.8076923077,
+   "region_type_acc": 0.8823529412,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.7659574468,
+   "edge_f1": 0.2666666667,
+   "dir_acc": 1.0,
+   "n_gt": 21,
+   "n_pred": 26,
+   "credited": 19,
+   "n_region_gt_edges": 18,
+   "n_region_pred_edges": 22,
+   "n_region_edge_tp": 10
+  },
+  {
+   "plan": "cc114",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 217.2,
+   "cut_off": 0,
+   "region_f1": 0.8292682927,
+   "region_recall": 0.8947368421,
+   "region_precision": 0.7727272727,
+   "region_type_acc": 0.875,
+   "region_edge_f1": 0.4615384615,
+   "room_f1": 0.8292682927,
+   "edge_f1": 0.4137931034,
+   "dir_acc": 1.0,
+   "n_gt": 19,
+   "n_pred": 22,
+   "credited": 17,
+   "n_region_gt_edges": 12,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 6
+  },
+  {
+   "plan": "cc114",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 238.7,
+   "cut_off": 0,
+   "region_f1": 0.953461975,
+   "region_recall": 0.9523809524,
+   "region_precision": 0.9545454545,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.8648648649,
+   "room_f1": 0.9302325581,
+   "edge_f1": 0.8205128205,
+   "dir_acc": 0.8666666667,
+   "n_gt": 21,
+   "n_pred": 22,
+   "credited": 20,
+   "n_region_gt_edges": 18,
+   "n_region_pred_edges": 19,
+   "n_region_edge_tp": 16
+  },
+  {
+   "plan": "cc114",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 238.7,
+   "cut_off": 0,
+   "region_f1": 0.9486823856,
+   "region_recall": 0.9473684211,
+   "region_precision": 0.95,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.8461538462,
+   "room_f1": 0.9230769231,
+   "edge_f1": 0.7857142857,
+   "dir_acc": 1.0,
+   "n_gt": 19,
+   "n_pred": 20,
+   "credited": 18,
+   "n_region_gt_edges": 12,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 11
+  },
+  {
+   "plan": "cc125",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 146.544285059,
+   "cut_off": 0,
+   "region_f1": 0.7384615385,
+   "region_recall": 0.7272727273,
+   "region_precision": 0.75,
+   "region_type_acc": 0.5333333333,
+   "region_edge_f1": 0.2325581395,
+   "room_f1": 0.7142857143,
+   "edge_f1": 0.2222222222,
+   "dir_acc": 1.0,
+   "n_gt": 22,
+   "n_pred": 20,
+   "credited": 16,
+   "n_region_gt_edges": 23,
+   "n_region_pred_edges": 20,
+   "n_region_edge_tp": 5
+  },
+  {
+   "plan": "cc125",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 146.544285059,
+   "cut_off": 0,
+   "region_f1": 0.8163265306,
+   "region_recall": 0.8,
+   "region_precision": 0.8333333333,
+   "region_type_acc": 0.5333333333,
+   "region_edge_f1": 0.4761904762,
+   "room_f1": 0.7894736842,
+   "edge_f1": 0.4545454545,
+   "dir_acc": 1.0,
+   "n_gt": 20,
+   "n_pred": 18,
+   "credited": 16,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 11,
+   "n_region_edge_tp": 5
+  },
+  {
+   "plan": "cc125",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 130.2,
+   "cut_off": 0,
+   "region_f1": 0.6082949309,
+   "region_recall": 0.5454545455,
+   "region_precision": 0.6875,
+   "region_type_acc": 0.25,
+   "region_edge_f1": 0.1621621622,
+   "room_f1": 0.5263157895,
+   "edge_f1": 0.1538461538,
+   "dir_acc": 1.0,
+   "n_gt": 22,
+   "n_pred": 16,
+   "credited": 12,
+   "n_region_gt_edges": 23,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc125",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 130.2,
+   "cut_off": 0,
+   "region_f1": 0.6804123711,
+   "region_recall": 0.6,
+   "region_precision": 0.7857142857,
+   "region_type_acc": 0.25,
+   "region_edge_f1": 0.375,
+   "room_f1": 0.5882352941,
+   "edge_f1": 0.3529411765,
+   "dir_acc": 1.0,
+   "n_gt": 20,
+   "n_pred": 14,
+   "credited": 12,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 6,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc125",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 265.9,
+   "cut_off": 0,
+   "region_f1": 0.8337874659,
+   "region_recall": 0.8181818182,
+   "region_precision": 0.85,
+   "region_type_acc": 0.7058823529,
+   "region_edge_f1": 0.6976744186,
+   "room_f1": 0.8095238095,
+   "edge_f1": 0.6086956522,
+   "dir_acc": 0.9642857143,
+   "n_gt": 22,
+   "n_pred": 20,
+   "credited": 18,
+   "n_region_gt_edges": 22,
+   "n_region_pred_edges": 21,
+   "n_region_edge_tp": 15
+  },
+  {
+   "plan": "cc125",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 265.9,
+   "cut_off": 0,
+   "region_f1": 0.8163265306,
+   "region_recall": 0.8,
+   "region_precision": 0.8333333333,
+   "region_type_acc": 0.6666666667,
+   "region_edge_f1": 0.4444444444,
+   "room_f1": 0.7894736842,
+   "edge_f1": 0.4,
+   "dir_acc": 1.0,
+   "n_gt": 20,
+   "n_pred": 18,
+   "credited": 16,
+   "n_region_gt_edges": 9,
+   "n_region_pred_edges": 9,
+   "n_region_edge_tp": 4
+  },
+  {
+   "plan": "cc115",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 122.6461539268,
+   "cut_off": 0,
+   "region_f1": 0.7266435986,
+   "region_recall": 0.6818181818,
+   "region_precision": 0.7777777778,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.3783783784,
+   "room_f1": 0.7,
+   "edge_f1": 0.2051282051,
+   "dir_acc": 1.0,
+   "n_gt": 22,
+   "n_pred": 18,
+   "credited": 15,
+   "n_region_gt_edges": 23,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc115",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 122.6461539268,
+   "cut_off": 0,
+   "region_f1": 0.7650273224,
+   "region_recall": 0.7142857143,
+   "region_precision": 0.8235294118,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.5384615385,
+   "room_f1": 0.7368421053,
+   "edge_f1": 0.2962962963,
+   "dir_acc": 1.0,
+   "n_gt": 21,
+   "n_pred": 17,
+   "credited": 15,
+   "n_region_gt_edges": 16,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc115",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 166.1,
+   "cut_off": 0,
+   "region_f1": 0.7804878049,
+   "region_recall": 0.7272727273,
+   "region_precision": 0.8421052632,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.4390243902,
+   "room_f1": 0.7804878049,
+   "edge_f1": 0.4390243902,
+   "dir_acc": 1.0,
+   "n_gt": 22,
+   "n_pred": 19,
+   "credited": 16,
+   "n_region_gt_edges": 25,
+   "n_region_pred_edges": 16,
+   "n_region_edge_tp": 9
+  },
+  {
+   "plan": "cc115",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 166.1,
+   "cut_off": 0,
+   "region_f1": 0.8,
+   "region_recall": 0.7619047619,
+   "region_precision": 0.8421052632,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.5454545455,
+   "room_f1": 0.8,
+   "edge_f1": 0.5454545455,
+   "dir_acc": 1.0,
+   "n_gt": 21,
+   "n_pred": 19,
+   "credited": 16,
+   "n_region_gt_edges": 17,
+   "n_region_pred_edges": 16,
+   "n_region_edge_tp": 9
+  },
+  {
+   "plan": "cc115",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 161.9,
+   "cut_off": 0,
+   "region_f1": 0.7894736842,
+   "region_recall": 0.6818181818,
+   "region_precision": 0.9375,
+   "region_type_acc": 0.5,
+   "region_edge_f1": 0.6315789474,
+   "room_f1": 0.7894736842,
+   "edge_f1": 0.4615384615,
+   "dir_acc": 1.0,
+   "n_gt": 22,
+   "n_pred": 16,
+   "credited": 15,
+   "n_region_gt_edges": 24,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 12
+  },
+  {
+   "plan": "cc115",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 161.9,
+   "cut_off": 0,
+   "region_f1": 0.7777777778,
+   "region_recall": 0.6666666667,
+   "region_precision": 0.9333333333,
+   "region_type_acc": 0.5,
+   "region_edge_f1": 0.6666666667,
+   "room_f1": 0.7777777778,
+   "edge_f1": 0.5185185185,
+   "dir_acc": 1.0,
+   "n_gt": 21,
+   "n_pred": 15,
+   "credited": 14,
+   "n_region_gt_edges": 17,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 9
+  },
+  {
+   "plan": "cc108",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 79.5406262875,
+   "cut_off": 0,
+   "region_f1": 0.56,
+   "region_recall": 0.5,
+   "region_precision": 0.6363636364,
+   "region_type_acc": 0.6666666667,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.56,
+   "edge_f1": 0.0952380952,
+   "dir_acc": 1.0,
+   "n_gt": 14,
+   "n_pred": 11,
+   "credited": 7,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 9,
+   "n_region_edge_tp": 5
+  },
+  {
+   "plan": "cc108",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 79.5406262875,
+   "cut_off": 0,
+   "region_f1": 0.6086956522,
+   "region_recall": 0.5833333333,
+   "region_precision": 0.6363636364,
+   "region_type_acc": 0.6666666667,
+   "region_edge_f1": 0.3333333333,
+   "room_f1": 0.6086956522,
+   "edge_f1": 0.1666666667,
+   "dir_acc": 1.0,
+   "n_gt": 12,
+   "n_pred": 11,
+   "credited": 7,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 9,
+   "n_region_edge_tp": 2
+  },
+  {
+   "plan": "cc108",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 118.1,
+   "cut_off": 0,
+   "region_f1": 0.6666666667,
+   "region_recall": 0.6428571429,
+   "region_precision": 0.6923076923,
+   "region_type_acc": 0.7142857143,
+   "region_edge_f1": 0.3157894737,
+   "room_f1": 0.6666666667,
+   "edge_f1": 0.2,
+   "dir_acc": 1.0,
+   "n_gt": 14,
+   "n_pred": 13,
+   "credited": 9,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc108",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 118.1,
+   "cut_off": 0,
+   "region_f1": 0.6666666667,
+   "region_recall": 0.6666666667,
+   "region_precision": 0.6666666667,
+   "region_type_acc": 0.7142857143,
+   "region_edge_f1": 0.25,
+   "room_f1": 0.6666666667,
+   "edge_f1": 0.0,
+   "dir_acc": null,
+   "n_gt": 12,
+   "n_pred": 12,
+   "credited": 8,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 1
+  },
+  {
+   "plan": "cc108",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 103.5,
+   "cut_off": 0,
+   "region_f1": 0.8888888889,
+   "region_recall": 0.8571428571,
+   "region_precision": 0.9230769231,
+   "region_type_acc": 0.7777777778,
+   "region_edge_f1": 0.9,
+   "room_f1": 0.8888888889,
+   "edge_f1": 0.6363636364,
+   "dir_acc": 0.9285714286,
+   "n_gt": 14,
+   "n_pred": 13,
+   "credited": 12,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 9
+  },
+  {
+   "plan": "cc108",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 103.5,
+   "cut_off": 0,
+   "region_f1": 0.8695652174,
+   "region_recall": 0.8333333333,
+   "region_precision": 0.9090909091,
+   "region_type_acc": 0.7777777778,
+   "region_edge_f1": 0.6666666667,
+   "room_f1": 0.8695652174,
+   "edge_f1": 0.6666666667,
+   "dir_acc": 1.0,
+   "n_gt": 12,
+   "n_pred": 11,
+   "credited": 10,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 6,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc137",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 117.2119090557,
+   "cut_off": 0,
+   "region_f1": 0.9032258065,
+   "region_recall": 0.875,
+   "region_precision": 0.9333333333,
+   "region_type_acc": 0.3636363636,
+   "region_edge_f1": 0.8,
+   "room_f1": 0.8387096774,
+   "edge_f1": 0.5714285714,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 15,
+   "credited": 14,
+   "n_region_gt_edges": 13,
+   "n_region_pred_edges": 12,
+   "n_region_edge_tp": 10
+  },
+  {
+   "plan": "cc137",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 117.2119090557,
+   "cut_off": 0,
+   "region_f1": 0.8888888889,
+   "region_recall": 0.8571428571,
+   "region_precision": 0.9230769231,
+   "region_type_acc": 0.3636363636,
+   "region_edge_f1": 0.6,
+   "room_f1": 0.8148148148,
+   "edge_f1": 0.3333333333,
+   "dir_acc": 1.0,
+   "n_gt": 14,
+   "n_pred": 13,
+   "credited": 12,
+   "n_region_gt_edges": 5,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc137",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 109.5,
+   "cut_off": 0,
+   "region_f1": 0.8965517241,
+   "region_recall": 0.8125,
+   "region_precision": 1.0,
+   "region_type_acc": 0.4,
+   "region_edge_f1": 0.7619047619,
+   "room_f1": 0.8275862069,
+   "edge_f1": 0.4347826087,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 13,
+   "credited": 13,
+   "n_region_gt_edges": 13,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 8
+  },
+  {
+   "plan": "cc137",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 109.5,
+   "cut_off": 0,
+   "region_f1": 0.88,
+   "region_recall": 0.7857142857,
+   "region_precision": 1.0,
+   "region_type_acc": 0.4,
+   "region_edge_f1": 0.5454545455,
+   "room_f1": 0.8461538462,
+   "edge_f1": 0.5,
+   "dir_acc": 1.0,
+   "n_gt": 14,
+   "n_pred": 12,
+   "credited": 11,
+   "n_region_gt_edges": 6,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 3
+  },
+  {
+   "plan": "cc137",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 121.0,
+   "cut_off": 0,
+   "region_f1": 0.9051724138,
+   "region_recall": 0.9375,
+   "region_precision": 0.875,
+   "region_type_acc": 0.3333333333,
+   "region_edge_f1": 0.6666666667,
+   "room_f1": 0.875,
+   "edge_f1": 0.6086956522,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 16,
+   "credited": 15,
+   "n_region_gt_edges": 13,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc137",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 121.0,
+   "cut_off": 0,
+   "region_f1": 0.8914285714,
+   "region_recall": 0.9285714286,
+   "region_precision": 0.8571428571,
+   "region_type_acc": 0.3333333333,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.8571428571,
+   "edge_f1": 0.4444444444,
+   "dir_acc": 1.0,
+   "n_gt": 14,
+   "n_pred": 14,
+   "credited": 13,
+   "n_region_gt_edges": 5,
+   "n_region_pred_edges": 3,
+   "n_region_edge_tp": 2
+  },
+  {
+   "plan": "cc055",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 62.9945771694,
+   "cut_off": 0,
+   "region_f1": 0.7619047619,
+   "region_recall": 0.6153846154,
+   "region_precision": 1.0,
+   "region_type_acc": 0.0,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.7272727273,
+   "edge_f1": 0.1052631579,
+   "dir_acc": 0.0,
+   "n_gt": 13,
+   "n_pred": 9,
+   "credited": 8,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 4
+  },
+  {
+   "plan": "cc055",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 62.9945771694,
+   "cut_off": 0,
+   "region_f1": 0.7777777778,
+   "region_recall": 0.6363636364,
+   "region_precision": 1.0,
+   "region_type_acc": 0.0,
+   "region_edge_f1": 0.0,
+   "room_f1": 0.7777777778,
+   "edge_f1": 0.0,
+   "dir_acc": null,
+   "n_gt": 11,
+   "n_pred": 7,
+   "credited": 7,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 0,
+   "n_region_edge_tp": 0
+  },
+  {
+   "plan": "cc055",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 93.0,
+   "cut_off": 0,
+   "region_f1": 0.8365019011,
+   "region_recall": 0.7692307692,
+   "region_precision": 0.9166666667,
+   "region_type_acc": 0.5,
+   "region_edge_f1": 0.5882352941,
+   "room_f1": 0.8,
+   "edge_f1": 0.5,
+   "dir_acc": 1.0,
+   "n_gt": 13,
+   "n_pred": 12,
+   "credited": 10,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 6,
+   "n_region_edge_tp": 5
+  },
+  {
+   "plan": "cc055",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 93.0,
+   "cut_off": 0,
+   "region_f1": 0.8044692737,
+   "region_recall": 0.7272727273,
+   "region_precision": 0.9,
+   "region_type_acc": 0.5,
+   "region_edge_f1": 0.4,
+   "room_f1": 0.7619047619,
+   "edge_f1": 0.3333333333,
+   "dir_acc": 1.0,
+   "n_gt": 11,
+   "n_pred": 10,
+   "credited": 8,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 2,
+   "n_region_edge_tp": 1
+  },
+  {
+   "plan": "cc055",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 91.0,
+   "cut_off": 0,
+   "region_f1": 0.9230769231,
+   "region_recall": 0.9230769231,
+   "region_precision": 0.9230769231,
+   "region_type_acc": 0.6,
+   "region_edge_f1": 0.7777777778,
+   "room_f1": 0.9230769231,
+   "edge_f1": 0.4761904762,
+   "dir_acc": 0.9,
+   "n_gt": 13,
+   "n_pred": 13,
+   "credited": 12,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc055",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 91.0,
+   "cut_off": 0,
+   "region_f1": 0.9090909091,
+   "region_recall": 0.9090909091,
+   "region_precision": 0.9090909091,
+   "region_type_acc": 0.6,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.9090909091,
+   "edge_f1": 0.5,
+   "dir_acc": 1.0,
+   "n_gt": 11,
+   "n_pred": 11,
+   "credited": 10,
+   "n_region_gt_edges": 3,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 2
+  },
+  {
+   "plan": "cc142",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 229.2967040539,
+   "cut_off": 0,
+   "region_f1": 0.809228039,
+   "region_recall": 0.8275862069,
+   "region_precision": 0.7916666667,
+   "region_type_acc": 0.3333333333,
+   "region_edge_f1": 0.5714285714,
+   "room_f1": 0.679245283,
+   "edge_f1": 0.4230769231,
+   "dir_acc": 1.0,
+   "n_gt": 29,
+   "n_pred": 24,
+   "credited": 24,
+   "n_region_gt_edges": 21,
+   "n_region_pred_edges": 21,
+   "n_region_edge_tp": 12
+  },
+  {
+   "plan": "cc142",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 229.2967040539,
+   "cut_off": 0,
+   "region_f1": 0.7638190955,
+   "region_recall": 0.7307692308,
+   "region_precision": 0.8,
+   "region_type_acc": 0.375,
+   "region_edge_f1": 0.5185185185,
+   "room_f1": 0.652173913,
+   "edge_f1": 0.4375,
+   "dir_acc": 1.0,
+   "n_gt": 26,
+   "n_pred": 20,
+   "credited": 19,
+   "n_region_gt_edges": 13,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc142",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 213.3,
+   "cut_off": 0,
+   "region_f1": 0.8504201681,
+   "region_recall": 0.7931034483,
+   "region_precision": 0.9166666667,
+   "region_type_acc": 0.2,
+   "region_edge_f1": 0.7555555556,
+   "room_f1": 0.7924528302,
+   "edge_f1": 0.5,
+   "dir_acc": 1.0,
+   "n_gt": 29,
+   "n_pred": 24,
+   "credited": 23,
+   "n_region_gt_edges": 26,
+   "n_region_pred_edges": 19,
+   "n_region_edge_tp": 17
+  },
+  {
+   "plan": "cc142",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 213.3,
+   "cut_off": 0,
+   "region_f1": 0.7844036697,
+   "region_recall": 0.6923076923,
+   "region_precision": 0.9047619048,
+   "region_type_acc": 0.2,
+   "region_edge_f1": 0.5,
+   "room_f1": 0.7659574468,
+   "edge_f1": 0.48,
+   "dir_acc": 1.0,
+   "n_gt": 26,
+   "n_pred": 21,
+   "credited": 18,
+   "n_region_gt_edges": 17,
+   "n_region_pred_edges": 7,
+   "n_region_edge_tp": 6
+  },
+  {
+   "plan": "cc142",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 205.5,
+   "cut_off": 0,
+   "region_f1": 0.9110021023,
+   "region_recall": 0.8965517241,
+   "region_precision": 0.9259259259,
+   "region_type_acc": 0.4782608696,
+   "region_edge_f1": 0.5957446809,
+   "room_f1": 0.8928571429,
+   "edge_f1": 0.5714285714,
+   "dir_acc": 0.9642857143,
+   "n_gt": 29,
+   "n_pred": 27,
+   "credited": 26,
+   "n_region_gt_edges": 26,
+   "n_region_pred_edges": 21,
+   "n_region_edge_tp": 14
+  },
+  {
+   "plan": "cc142",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 205.5,
+   "cut_off": 0,
+   "region_f1": 0.9003558719,
+   "region_recall": 0.8846153846,
+   "region_precision": 0.9166666667,
+   "region_type_acc": 0.4,
+   "region_edge_f1": 0.6666666667,
+   "room_f1": 0.88,
+   "edge_f1": 0.6470588235,
+   "dir_acc": 1.0,
+   "n_gt": 26,
+   "n_pred": 24,
+   "credited": 23,
+   "n_region_gt_edges": 16,
+   "n_region_pred_edges": 17,
+   "n_region_edge_tp": 11
+  },
+  {
+   "plan": "cc069",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 89.3437438011,
+   "cut_off": 0,
+   "region_f1": 0.9166666667,
+   "region_recall": 0.9166666667,
+   "region_precision": 0.9166666667,
+   "region_type_acc": 0.8,
+   "region_edge_f1": 0.7619047619,
+   "room_f1": 0.9166666667,
+   "edge_f1": 0.7619047619,
+   "dir_acc": 1.0,
+   "n_gt": 12,
+   "n_pred": 12,
+   "credited": 11,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 11,
+   "n_region_edge_tp": 8
+  },
+  {
+   "plan": "cc069",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 89.3437438011,
+   "cut_off": 0,
+   "region_f1": 0.9090909091,
+   "region_recall": 0.9090909091,
+   "region_precision": 0.9090909091,
+   "region_type_acc": 0.7777777778,
+   "region_edge_f1": 0.6153846154,
+   "room_f1": 0.9090909091,
+   "edge_f1": 0.6153846154,
+   "dir_acc": 1.0,
+   "n_gt": 11,
+   "n_pred": 11,
+   "credited": 10,
+   "n_region_gt_edges": 6,
+   "n_region_pred_edges": 7,
+   "n_region_edge_tp": 4
+  },
+  {
+   "plan": "cc069",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 124.3,
+   "cut_off": 0,
+   "region_f1": 0.7692307692,
+   "region_recall": 0.8333333333,
+   "region_precision": 0.7142857143,
+   "region_type_acc": 0.7777777778,
+   "region_edge_f1": 0.8,
+   "room_f1": 0.7692307692,
+   "edge_f1": 0.6666666667,
+   "dir_acc": 1.0,
+   "n_gt": 12,
+   "n_pred": 14,
+   "credited": 10,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 8
+  },
+  {
+   "plan": "cc069",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 124.3,
+   "cut_off": 0,
+   "region_f1": 0.7826086957,
+   "region_recall": 0.8181818182,
+   "region_precision": 0.75,
+   "region_type_acc": 0.75,
+   "region_edge_f1": 0.7272727273,
+   "room_f1": 0.7826086957,
+   "edge_f1": 0.5,
+   "dir_acc": 1.0,
+   "n_gt": 11,
+   "n_pred": 12,
+   "credited": 9,
+   "n_region_gt_edges": 6,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 4
+  },
+  {
+   "plan": "cc069",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 148.8,
+   "cut_off": 0,
+   "region_f1": 0.9655172414,
+   "region_recall": 1.0,
+   "region_precision": 0.9333333333,
+   "region_type_acc": 0.9090909091,
+   "region_edge_f1": 0.9523809524,
+   "room_f1": 0.8888888889,
+   "edge_f1": 0.8333333333,
+   "dir_acc": 1.0,
+   "n_gt": 12,
+   "n_pred": 15,
+   "credited": 12,
+   "n_region_gt_edges": 10,
+   "n_region_pred_edges": 11,
+   "n_region_edge_tp": 10
+  },
+  {
+   "plan": "cc069",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 148.8,
+   "cut_off": 0,
+   "region_f1": 0.962962963,
+   "region_recall": 1.0,
+   "region_precision": 0.9285714286,
+   "region_type_acc": 0.9,
+   "region_edge_f1": 0.9230769231,
+   "room_f1": 0.88,
+   "edge_f1": 0.75,
+   "dir_acc": 1.0,
+   "n_gt": 11,
+   "n_pred": 14,
+   "credited": 11,
+   "n_region_gt_edges": 6,
+   "n_region_pred_edges": 7,
+   "n_region_edge_tp": 6
+  },
+  {
+   "plan": "cc138",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 118.7389287949,
+   "cut_off": 0,
+   "region_f1": 0.9677419355,
+   "region_recall": 0.9375,
+   "region_precision": 1.0,
+   "region_type_acc": 0.5384615385,
+   "region_edge_f1": 0.9714285714,
+   "room_f1": 0.9677419355,
+   "edge_f1": 0.9714285714,
+   "dir_acc": 0.9411764706,
+   "n_gt": 16,
+   "n_pred": 15,
+   "credited": 15,
+   "n_region_gt_edges": 18,
+   "n_region_pred_edges": 17,
+   "n_region_edge_tp": 17
+  },
+  {
+   "plan": "cc138",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 118.7389287949,
+   "cut_off": 0,
+   "region_f1": 0.9655172414,
+   "region_recall": 0.9333333333,
+   "region_precision": 1.0,
+   "region_type_acc": 0.5384615385,
+   "region_edge_f1": 0.9523809524,
+   "room_f1": 0.9655172414,
+   "edge_f1": 0.9523809524,
+   "dir_acc": 1.0,
+   "n_gt": 15,
+   "n_pred": 14,
+   "credited": 14,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 10
+  },
+  {
+   "plan": "cc138",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 102.0,
+   "cut_off": 0,
+   "region_f1": 0.8571428571,
+   "region_recall": 0.75,
+   "region_precision": 1.0,
+   "region_type_acc": 0.1,
+   "region_edge_f1": 0.56,
+   "room_f1": 0.8571428571,
+   "edge_f1": 0.56,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 12,
+   "credited": 12,
+   "n_region_gt_edges": 18,
+   "n_region_pred_edges": 7,
+   "n_region_edge_tp": 7
+  },
+  {
+   "plan": "cc138",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 102.0,
+   "cut_off": 0,
+   "region_f1": 0.8461538462,
+   "region_recall": 0.7333333333,
+   "region_precision": 1.0,
+   "region_type_acc": 0.1,
+   "region_edge_f1": 0.625,
+   "room_f1": 0.8461538462,
+   "edge_f1": 0.625,
+   "dir_acc": 1.0,
+   "n_gt": 15,
+   "n_pred": 11,
+   "credited": 11,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 5,
+   "n_region_edge_tp": 5
+  },
+  {
+   "plan": "cc138",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 157.8,
+   "cut_off": 0,
+   "region_f1": 0.9375,
+   "region_recall": 0.9375,
+   "region_precision": 0.9375,
+   "region_type_acc": 0.0,
+   "region_edge_f1": 0.7096774194,
+   "room_f1": 0.9375,
+   "edge_f1": 0.6875,
+   "dir_acc": 0.9545454545,
+   "n_gt": 16,
+   "n_pred": 16,
+   "credited": 15,
+   "n_region_gt_edges": 18,
+   "n_region_pred_edges": 13,
+   "n_region_edge_tp": 11
+  },
+  {
+   "plan": "cc138",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 157.8,
+   "cut_off": 0,
+   "region_f1": 0.9333333333,
+   "region_recall": 0.9333333333,
+   "region_precision": 0.9333333333,
+   "region_type_acc": 0.0,
+   "region_edge_f1": 0.6315789474,
+   "room_f1": 0.9333333333,
+   "edge_f1": 0.6,
+   "dir_acc": 1.0,
+   "n_gt": 15,
+   "n_pred": 15,
+   "credited": 14,
+   "n_region_gt_edges": 11,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 6
+  },
+  {
+   "plan": "cc104",
+   "method": "whole",
+   "set": "all rooms",
+   "seconds": 115.1503880024,
+   "cut_off": 0,
+   "region_f1": 0.8786610879,
+   "region_recall": 0.8823529412,
+   "region_precision": 0.875,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.7142857143,
+   "room_f1": 0.8484848485,
+   "edge_f1": 0.6,
+   "dir_acc": 1.0,
+   "n_gt": 17,
+   "n_pred": 16,
+   "credited": 15,
+   "n_region_gt_edges": 14,
+   "n_region_pred_edges": 14,
+   "n_region_edge_tp": 10
+  },
+  {
+   "plan": "cc104",
+   "method": "whole",
+   "set": "without corridors",
+   "seconds": 115.1503880024,
+   "cut_off": 0,
+   "region_f1": 0.900990099,
+   "region_recall": 0.875,
+   "region_precision": 0.9285714286,
+   "region_type_acc": 1.0,
+   "region_edge_f1": 0.8888888889,
+   "room_f1": 0.8666666667,
+   "edge_f1": 0.7368421053,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 14,
+   "credited": 14,
+   "n_region_gt_edges": 8,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 8
+  },
+  {
+   "plan": "cc104",
+   "method": "tiles",
+   "set": "all rooms",
+   "seconds": 154.7,
+   "cut_off": 0,
+   "region_f1": 0.9696969697,
+   "region_recall": 1.0,
+   "region_precision": 0.9411764706,
+   "region_type_acc": 0.8666666667,
+   "region_edge_f1": 0.8148148148,
+   "room_f1": 0.9411764706,
+   "edge_f1": 0.6896551724,
+   "dir_acc": 1.0,
+   "n_gt": 17,
+   "n_pred": 17,
+   "credited": 17,
+   "n_region_gt_edges": 14,
+   "n_region_pred_edges": 13,
+   "n_region_edge_tp": 11
+  },
+  {
+   "plan": "cc104",
+   "method": "tiles",
+   "set": "without corridors",
+   "seconds": 154.7,
+   "cut_off": 0,
+   "region_f1": 0.9677419355,
+   "region_recall": 1.0,
+   "region_precision": 0.9375,
+   "region_type_acc": 0.8571428571,
+   "region_edge_f1": 0.8888888889,
+   "room_f1": 0.9375,
+   "edge_f1": 0.7368421053,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 16,
+   "credited": 16,
+   "n_region_gt_edges": 8,
+   "n_region_pred_edges": 10,
+   "n_region_edge_tp": 8
+  },
+  {
+   "plan": "cc104",
+   "method": "hallway",
+   "set": "all rooms",
+   "seconds": 158.8,
+   "cut_off": 0,
+   "region_f1": 0.9696969697,
+   "region_recall": 1.0,
+   "region_precision": 0.9411764706,
+   "region_type_acc": 0.8666666667,
+   "region_edge_f1": 0.962962963,
+   "room_f1": 0.9411764706,
+   "edge_f1": 0.8275862069,
+   "dir_acc": 0.9545454545,
+   "n_gt": 17,
+   "n_pred": 17,
+   "credited": 17,
+   "n_region_gt_edges": 14,
+   "n_region_pred_edges": 13,
+   "n_region_edge_tp": 13
+  },
+  {
+   "plan": "cc104",
+   "method": "hallway",
+   "set": "without corridors",
+   "seconds": 158.8,
+   "cut_off": 0,
+   "region_f1": 0.9677419355,
+   "region_recall": 1.0,
+   "region_precision": 0.9375,
+   "region_type_acc": 0.8571428571,
+   "region_edge_f1": 1.0,
+   "room_f1": 0.9375,
+   "edge_f1": 0.8235294118,
+   "dir_acc": 1.0,
+   "n_gt": 16,
+   "n_pred": 16,
+   "credited": 16,
+   "n_region_gt_edges": 8,
+   "n_region_pred_edges": 8,
+   "n_region_edge_tp": 8
+  }
+ ]
+}

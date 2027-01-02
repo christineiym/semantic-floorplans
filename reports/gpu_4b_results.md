@@ -18,6 +18,7 @@
   2. **Large plans (14+ rooms).** Room F1 is about 0.81 and connection F1 about 0.68.
   3. **Looping.** 3 of 150 test answers (2%) repeated the same coordinates until they hit the 6,500-token limit, and score zero.
 - **A frontier model doesn't match it yet** (see "A frontier model for comparison"). On 15 test images spread over plan complexity, GPT-5.5 scores room F1 0.66 and connection F1 0.52, against the trained model's 0.87 and 0.80, though its format is perfect. Cost: $3.18 for the 15.
+- **Splitting a plan by hallway helps** (see "Corridors first"). With the true corridors as step 1, on 10 test plans with corridors, rooms F1 rose to 0.91 and connections F1 to 0.78, from 0.80 and 0.61 for the whole plan. The other rooms improve too, not just the corridors given away.
 - **Cutting plans into tiles doesn't help on CubiCasa-sized plans** (see "Crop test"). On 10 test plans, the whole plan scores room F1 0.81 and connection F1 0.70, against 0.73 and 0.57 for the best grid (2×2). Room types suffer most on tiles. Tiles only rescue a plan too big for one answer.
 - **Training is what made this possible.** On the same 150 held-out test images, the untrained model gets credit for only 112 of 1,824 rooms (6.1%; room F1 0.10) and connection F1 0.05, even after its formatting mistakes are repaired. The trained model finds more rooms on 145 of 150 images and fewer on 1, and more connections on 146 and fewer on none (paired Wilcoxon, p < 0.001).
 
@@ -559,7 +560,101 @@ What the tables show:
 - **The gap holds at every complexity level.**
 - **Cost:** $3.18 for the 15 images ($0.12–0.29 each, mostly hidden reasoning, about 5,800 tokens per image). The full test set would be about $32; not run.
 
+**Examples** (pictures in `reports/gpu_4b_results/`; ground truth coloured for GPT-5.5):
+
+**Example 1. Close: GPT-5.5 finds nearly every room and connection** (test image 94; GPT-5.5 0.92 / 0.91, trained 1.00 / 1.00). Both models struggle with room types on this clean drawing: the trained model labels most rooms just "room".
+
+![ground truth](gpu_4b_results/test_00094_gt_gpt55.jpg) ![GPT-5.5](gpu_4b_results/test_00094_gpt55.jpg) ![trained](gpu_4b_results/test_00094_gptcmp_trained.jpg)
+
+**Example 2. A miss** (test image 79; GPT-5.5 0.21 / 0.10, trained 0.90 / 0.88). GPT-5.5 gets the top two rooms, then squeezes the rest into a strip and leaves half the flat empty.
+
+![ground truth](gpu_4b_results/test_00079_gt_gpt55.jpg) ![GPT-5.5](gpu_4b_results/test_00079_gpt55.jpg) ![trained](gpu_4b_results/test_00079_gptcmp_trained.jpg)
+
+**Example 3. A large plan: GPT-5.5 falls behind on connections** (test image 101, 20 rooms; GPT-5.5 0.31 / 0.07, trained 0.77 / 0.59).
+
+![ground truth](gpu_4b_results/test_00101_gt_gpt55.jpg) ![GPT-5.5](gpu_4b_results/test_00101_gpt55.jpg) ![trained](gpu_4b_results/test_00101_gptcmp_trained.jpg)
+
 Files: `scripts/openrouter_run.py` (the runs), `runs/test/out_gpt55_pilot*.csv` and their `.costs.csv`, and `scripts/gpt55_pilot_eval.py`, which writes `runs/test/graded_gpt55_pilot.csv` and `reports/gpt55_pilot.json`. Budget and cost details: `reports/openrouter_gpt55_estimate.md`.
+
+## Corridors first: splitting plans by hallway (CubiCasa test)
+
+**Idea.** Draft in two steps:
+1. **Step 1:** outline the corridors as rectangular segments, and split the plan into the regions between them.
+2. **Step 2:** the trained model drafts each region (cropped with a strip of its corridor), and the answers are stitched back into one plan. An answer room lying mostly on a known corridor becomes that corridor, and a room seen in two crops is kept once.
+
+Cutting along corridors should split fewer rooms and hide fewer connections than a grid (see "Crop test"), because the connections across a cut are mostly room-to-corridor, and step 1 already knows the corridors.
+
+**Test:**
+- **Plans:** 10 held-out test plans with an interior corridor at least 30% of the plan's length, one image per plan, styles alternating.
+- **Step 1:** stood in for by the true corridor outlines, which makes this an **upper bound** for hand-drawn or automatic corridors.
+- **Comparison:** the same model (4-bit-matched merge, Mac) on the whole plan and on stitched 2×2 tiles.
+- **Grading:** every method is graded as a whole plan against the ground truth, with connections to the outside removed on both sides, since crops can't tell a cut edge from the outside.
+- **"Without corridors"** also removes the true corridor rooms, and answer rooms lying on them. It measures the other rooms, which the corridors don't give away.
+
+**Results** (mean over the 10 plans, region grade; one-to-one in the last columns):
+
+| Rooms scored | Method | Rooms F1 | Types correct | Connections F1 | Rooms F1 (1:1) | Connections F1 (1:1) | True rooms credited |
+|---|---|---|---|---|---|---|---|
+| all rooms | Whole plan | 0.80 | 61% | 0.61 | 0.76 | 0.42 | 140/182 |
+| all rooms | 2×2 tiles, stitched | 0.81 | 57% | 0.57 | 0.77 | 0.44 | 141/182 |
+| all rooms | **Hallway split** | 0.91 | 62% | 0.78 | 0.89 | 0.65 | 162/182 |
+| without corridors | Whole plan | 0.81 | 61% | 0.54 | 0.78 | 0.43 | 128/165 |
+| without corridors | 2×2 tiles, stitched | 0.80 | 56% | 0.53 | 0.78 | 0.45 | 126/165 |
+| without corridors | **Hallway split** | 0.90 | 60% | 0.68 | 0.88 | 0.61 | 145/165 |
+
+Plans where the hallway split is better / same / worse (10 plans, direction only):
+
+| Rooms scored | Against | Metric | Better / same / worse | Mean difference |
+|---|---|---|---|---|
+| all rooms | whole | rooms F1 | 9 / 0 / 1 | +0.11 |
+| all rooms | whole | connections F1 | 8 / 0 / 2 | +0.17 |
+| all rooms | tiles | rooms F1 | 9 / 1 / 0 | +0.10 |
+| all rooms | tiles | connections F1 | 8 / 0 / 2 | +0.21 |
+| without corridors | whole | rooms F1 | 8 / 1 / 1 | +0.08 |
+| without corridors | whole | connections F1 | 7 / 0 / 3 | +0.14 |
+| without corridors | tiles | rooms F1 | 8 / 1 / 1 | +0.09 |
+| without corridors | tiles | connections F1 | 9 / 0 / 1 | +0.15 |
+
+Per plan (rooms F1 / connections F1):
+
+| Plan | Size, style | Rooms | Corridors | Regions | Whole plan | 2×2 tiles | Hallway split |
+|---|---|---|---|---|---|---|---|
+| cc055 | medium, original | 13 | 2 | 4 | 0.76 / 0.50 | 0.84 / 0.59 | 0.92 / 0.78 |
+| cc069 | medium, original | 12 | 1 | 4 | 0.92 / 0.76 | 0.77 / 0.80 | 0.97 / 0.95 |
+| cc104 | large, original | 17 | 1 | 3 | 0.88 / 0.71 | 0.97 / 0.81 | 0.97 / 0.96 |
+| cc108 | large, original | 14 | 2 | 3 | 0.56 / 0.50 | 0.67 / 0.32 | 0.89 / 0.90 |
+| cc114 | large, original | 21 | 2 | 4 | 0.72 / 0.65 | 0.85 / 0.50 | 0.95 / 0.86 |
+| cc115 | large, original | 22 | 1 | 5 | 0.73 / 0.38 | 0.78 / 0.44 | 0.79 / 0.63 |
+| cc125 | large, clean | 22 | 2 | 4 | 0.74 / 0.23 | 0.61 / 0.16 | 0.83 / 0.70 |
+| cc137 | large, clean | 16 | 2 | 6 | 0.90 / 0.80 | 0.90 / 0.76 | 0.91 / 0.67 |
+| cc138 | large, clean | 16 | 1 | 4 | 0.97 / 0.97 | 0.86 / 0.56 | 0.94 / 0.71 |
+| cc142 | large, clean | 29 | 3 | 4 | 0.81 / 0.57 | 0.85 / 0.76 | 0.91 / 0.60 |
+
+What the tables show:
+- **Splitting by hallway beat both the whole plan and the 2×2 tiles:** rooms F1 0.91 against 0.80 and 0.81; connections F1 0.78 against 0.61 and 0.57.
+- **The gain isn't just the corridors given away:** with them removed, the other rooms score 0.90 against 0.81, and their connections 0.68 against 0.54.
+- **It helps most where the whole-plan answer adds extra rooms or connects rooms wrongly** (examples 1 and 2).
+- **It can also lose.** On a clean drawing without text labels (example 3), the crops called every room just "room" and missed some connections: each crop sees less of the flat, as in the crop test. Over the 10 plans, type accuracy is about the same as the whole plan's (62% against 61%).
+- **Caveat:** these are 10 residential plans with the true corridors. They show what the approach can give when the corridors are right. The school plans use hand-drawn corridors (`hitl/corridors/`).
+
+**Examples** (pictures in `reports/gpu_4b_results/`, made by the HTML generator). Each example shows: step 1 (corridors in orange, region crops outlined), the ground truth coloured for the hallway split, then the whole-plan, tiles and hallway-split answers. Colours are as in "How answers are graded".
+
+**Example 1. Big gain on a two-unit plan: each crop holds one unit around its hall** (test image 108, 14 rooms; rooms F1 / connections F1: whole plan 0.56 / 0.50, 2×2 tiles, stitched 0.67 / 0.32, hallway split 0.89 / 0.90)
+
+![corridors and region crops](gpu_4b_results/hall_cc108_regions.jpg) ![ground truth](gpu_4b_results/test_00108_gt_hall_hallway.jpg)
+![whole plan](gpu_4b_results/test_00108_hall_whole.jpg) ![2x2 tiles](gpu_4b_results/test_00108_hall_tiles.jpg) ![hallway split](gpu_4b_results/test_00108_hall_hallway.jpg)
+
+**Example 2. Connections recovered: the whole-plan answer finds most rooms but connects them wrongly** (test image 125, 22 rooms; rooms F1 / connections F1: whole plan 0.74 / 0.23, 2×2 tiles, stitched 0.61 / 0.16, hallway split 0.83 / 0.70)
+
+![corridors and region crops](gpu_4b_results/hall_cc125_regions.jpg) ![ground truth](gpu_4b_results/test_00125_gt_hall_hallway.jpg)
+![whole plan](gpu_4b_results/test_00125_hall_whole.jpg) ![2x2 tiles](gpu_4b_results/test_00125_hall_tiles.jpg) ![hallway split](gpu_4b_results/test_00125_hall_hallway.jpg)
+
+**Example 3. A loss on a clean drawing: the crops call every room just “room” and miss some connections** (test image 138, 16 rooms; rooms F1 / connections F1: whole plan 0.97 / 0.97, 2×2 tiles, stitched 0.86 / 0.56, hallway split 0.94 / 0.71)
+
+![corridors and region crops](gpu_4b_results/hall_cc138_regions.jpg) ![ground truth](gpu_4b_results/test_00138_gt_hall_hallway.jpg)
+![whole plan](gpu_4b_results/test_00138_hall_whole.jpg) ![2x2 tiles](gpu_4b_results/test_00138_hall_tiles.jpg) ![hallway split](gpu_4b_results/test_00138_hall_hallway.jpg)
+
+Files: `scripts/corridor_pipeline.py` (regions, crops, stitching); `scripts/hallway_test.py` (build, then grade after drafting on the Mac), which writes `reports/hallway_test.json`, `runs/hallway_test/scores.csv` and the stitched answers in `runs/hallway_test/answers/`.
 
 ## Crop test: whole plan or tiles?
 

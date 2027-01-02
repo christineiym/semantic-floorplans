@@ -196,12 +196,13 @@ def draw_panel(img_path, task, room_status, edge_status, out_path, width=720, co
     im.save(out_path, quality=82)
 
 
-def region_figures(split, idx, slug, tag):
-    """Ground truth and one model's answer, coloured by the region grade (what counts and what doesn't)."""
+def region_figures(split, idx, slug, tag, pred=None, gt=None):
+    """Ground truth and one model's answer, coloured by the region grade (what counts and what doesn't).
+    pred / gt: tasks to draw in place of runs/<split>/pred_<slug>/ and the stored ground truth."""
     sys.path.insert(0, os.path.join(ROOT, "src"))
     from floorgraph.regions import grade_regions
-    gt = load_task(os.path.join(ROOT, "runs", split, "gt", f"{idx:05d}.json"))
-    pred = load_task(os.path.join(ROOT, "runs", split, f"pred_{slug}", f"{idx:05d}.json"))
+    gt = gt if gt is not None else load_task(os.path.join(ROOT, "runs", split, "gt", f"{idx:05d}.json"))
+    pred = pred if pred is not None else load_task(os.path.join(ROOT, "runs", split, f"pred_{slug}", f"{idx:05d}.json"))
     m, d = grade_regions(pred, gt, explain=True)
     gtype = {r["id"]: r["type"] for r in gt["rooms"]}
     cred_g, cred_p = d["credited_gt"], d["credited_pred"]
@@ -1215,6 +1216,26 @@ in the answer format and a new training run.</p>
 </section>"""
 
 
+GPT_EXAMPLES = [(94, "Close: GPT-5.5 finds nearly every room and connection (both models struggle with types on this clean drawing)"), (79, "A miss: GPT-5.5 gets the top two rooms, then squeezes the rest into a strip and leaves half the flat empty"),
+                (101, "A large plan: GPT-5.5 falls behind on connections")]
+
+
+def gpt_examples():
+    if not os.path.isdir(os.path.join(ROOT, "runs", "test", "pred_gpt55")):
+        return ""
+    out = ['<h3>Examples</h3><p class="note">Colours as in section 3. Ground truth is coloured for GPT-5.5\'s answer.</p>']
+    for n, (idx, title) in enumerate(GPT_EXAMPLES, 1):
+        if not os.path.exists(os.path.join(ROOT, "runs", "test", "pred_gpt55", f"{idx:05d}.json")):
+            continue
+        fg, fp, _, mg, _ = region_figures("test", idx, "gpt55", "gpt55")
+        _, ft, _, mt, _ = region_figures("test", idx, "gpu4b_best", "gptcmp_trained")
+        figs = [(fg, "Ground truth, coloured for GPT-5.5"), (fp, f"GPT-5.5: rooms F1 {mg['region_f1']:.2f}, connections F1 {mg['region_edge_f1']:.2f}"),
+                (ft, f"Trained Qwen3.5-4B: rooms F1 {mt['region_f1']:.2f}, connections F1 {mt['region_edge_f1']:.2f}")]
+        figh = "".join(f'<figure><a href="{IMG_REL}/{f}"><img src="{IMG_REL}/{f}" alt="{esc(c)}"></a><figcaption>{esc(c)}</figcaption></figure>' for f, c in figs)
+        out.append(f'<article class="example"><h4>Example {n}. {esc(title)} <span class="hint">(test image {idx})</span></h4><div class="panels">{figh}</div></article>')
+    return "".join(out)
+
+
 def gpt_section():
     """Section 8: GPT-5.5 pilot (reports/gpt55_pilot.json, from scripts/gpt55_pilot_eval.py)."""
     p = os.path.join(ROOT, "reports", "gpt55_pilot.json")
@@ -1289,8 +1310,149 @@ that's {cr['untrained']} rooms, so its type and overlap figures rest on almost n
 <p class="note">Not corrected for multiple tests; with {R['images']} images, read as direction only.</p></details>
 <details><summary>Per image</summary><table><thead><tr><th>Test image</th><th>Plan</th><th>Rooms</th><th>Rooms F1 GPT</th><th>Rooms F1 trained</th>
 <th>Connections F1 GPT</th><th>Connections F1 trained</th><th>GPT reasoning tokens</th><th>GPT cost</th></tr></thead><tbody>{pi}</tbody></table></details>
+{gpt_examples()}
 <p class="note">Files: <code>scripts/openrouter_run.py</code> (the runs), <code>runs/test/out_gpt55_pilot*.csv</code> and their <code>.costs.csv</code>,
 <code>scripts/gpt55_pilot_eval.py</code> → <code>reports/gpt55_pilot.json</code>. Cost and budget details: <code>reports/openrouter_gpt55_estimate.md</code>.</p>
+</section>"""
+
+
+def corridor_picture(idx, plan, fname):
+    """Test plan with the corridors used for step 1 (orange) and the region crops (outlined, numbered)."""
+    from PIL import Image as _I, ImageDraw as _D, ImageFont as _F
+    meta = {m["plan"]: m for m in json.load(open(os.path.join(ROOT, "runs", "hallway_test", "plans.json")))}[plan]
+    reg = {e["plan"]: e for e in json.load(open(os.path.join(ROOT, "runs", "hallway_test", "regions", "tiles.json")))}[plan]
+    im = _I.open(os.path.join(ROOT, "runs", "test", "images", f"{idx:05d}.png")).convert("RGB")
+    ov = _I.new("RGBA", im.size, (0, 0, 0, 0))
+    d = _D.Draw(ov)
+    for c in meta["corridors"]:
+        d.polygon([tuple(p) for p in c["polygon"]], fill=(241, 138, 89, 110), outline=(200, 80, 20, 255))
+    cols = [(37, 125, 224), (10, 172, 35), (140, 60, 200), (220, 60, 60), (0, 150, 150), (120, 90, 0)]
+    try:
+        fnt = _F.truetype("/System/Library/Fonts/Helvetica.ttc", max(14, im.width // 45))
+    except Exception:
+        fnt = None
+    for k, t in enumerate(reg["tiles"]):
+        x0, y0, x1, y1 = t["box"]
+        o = 3 * (k % 3)
+        d.rectangle([x0 + o, y0 + o, x1 - o, y1 - o], outline=cols[k % len(cols)] + (255,), width=4)
+        d.text((x0 + o + 6, y0 + o + 4), str(k + 1), fill=cols[k % len(cols)] + (255,), font=fnt)
+    out = _I.alpha_composite(im.convert("RGBA"), ov).convert("RGB")
+    out.thumbnail((900, 900))
+    out.save(os.path.join(IMG_DIR, fname), quality=85)
+    return fname
+
+
+HALL_EXAMPLES = [("cc108", "Big gain on a two-unit plan: each crop holds one unit around its hall"),
+                 ("cc125", "Connections recovered: the whole-plan answer finds most rooms but connects them wrongly"),
+                 ("cc138", "A loss on a clean drawing: the crops call every room just “room” and miss some connections")]
+METHOD_NAME = {"whole": "Whole plan", "tiles": "2×2 tiles, stitched", "hallway": "Hallway split (corridors first)"}
+
+
+def hallway_section():
+    """Section 9: two-step drafting, corridors first (reports/hallway_test.json, from scripts/hallway_test.py)."""
+    p = os.path.join(ROOT, "reports", "hallway_test.json")
+    if not os.path.exists(p):
+        return ""
+    R = json.load(open(p))
+    S = {(r["set"], r["method"]): r for r in R["summary"]}
+    meths = ["whole", "tiles", "hallway"]
+    f2 = lambda v: f"{v:.2f}"  # noqa: E731
+    rows = ""
+    for st in ("all rooms", "without corridors"):
+        for me in meths:
+            r = S[(st, me)]
+            rows += (f"<tr><td>{st}</td><td>{METHOD_NAME[me]}</td><td class='num'>{f2(r['region_f1'])}</td><td class='num'>{100 * r['type_acc']:.0f}%</td>"
+                     f"<td class='num'>{f2(r['region_edge_f1'])}</td><td class='num'>{f2(r['room_f1'])}</td><td class='num'>{f2(r['edge_f1'])}</td>"
+                     f"<td class='num'>{r['rooms_credited']}</td><td class='num'>{r['minutes']:.0f}</td></tr>")
+    wl = "".join(f"<tr><td>{w['set']}</td><td>vs {METHOD_NAME[w['vs']].lower()}</td><td>{'rooms F1' if w['metric'] == 'region_f1' else 'connections F1'}</td>"
+                 f"<td class='num'>{w['better']} / {w['same']} / {w['worse']}</td><td class='num'>{w['mean_diff']:+.2f}</td></tr>" for w in R["hallway_vs"])
+    pp = pd.DataFrame([r for r in R["per_plan"] if r["set"] == "all rooms"])
+    meta = {m["plan"]: m for m in R["plans"]}
+    prow = ""
+    for plan, g in pp.groupby("plan"):
+        g = g.set_index("method")
+        m = meta[plan]
+        prow += (f"<tr><td>{plan}</td><td>{m['difficulty']}, {m['style']}</td><td class='num'>{m['rooms']}</td><td class='num'>{len(m['corridors'])}</td>"
+                 f"<td class='num'>{m['regions']}</td>" + "".join(f"<td class='num'>{f2(g.loc[me, 'region_f1'])} / {f2(g.loc[me, 'region_edge_f1'])}</td>" for me in meths) + "</tr>")
+    a = {me: S[("all rooms", me)] for me in meths}
+    nc = {me: S[("without corridors", me)] for me in meths}
+    series = [("whole plan", "var(--series-3)"), ("2×2 tiles", "var(--series-2)"), ("hallway split", "var(--series-1)")]
+    key = dict(zip([s_ for s_, _ in series], meths))
+    labs = ["rooms F1", "connections F1", "rooms F1, corridors removed", "connections F1, corridors removed"]
+    vals = {}
+    for s_, _ in series:
+        me = key[s_]
+        vals[("rooms F1", s_)] = a[me]["region_f1"]
+        vals[("connections F1", s_)] = a[me]["region_edge_f1"]
+        vals[("rooms F1, corridors removed", s_)] = nc[me]["region_f1"]
+        vals[("connections F1, corridors removed", s_)] = nc[me]["region_edge_f1"]
+    chart = multi_columns(labs, series, vals, height=150, ylabel="mean over the 10 plans (region grade)")
+    # examples
+    ex = []
+    answers = os.path.join(ROOT, "runs", "hallway_test", "answers")
+    for n, (plan, title) in enumerate(HALL_EXAMPLES, 1):
+        if plan not in meta:
+            continue
+        idx = meta[plan]["img_index"]
+        gt = load_task(os.path.join(answers, f"{plan}__gt.json"))
+        figs = [(corridor_picture(idx, plan, f"hall_{plan}_regions.jpg"), f"Step 1: corridors (orange) and the {meta[plan]['regions']} region crops")]
+        scores = {}
+        for me in ("hallway", "whole", "tiles"):
+            fg, fp, _, mm, _ = region_figures("test", idx, None, f"hall_{me}", pred=load_task(os.path.join(answers, f"{plan}__{me}.json")), gt=gt)
+            if me == "hallway":
+                figs.append((fg, "Ground truth, coloured for the hallway split's answer"))
+            scores[me] = mm
+            figs.append((fp, f"{METHOD_NAME[me]}: rooms F1 {mm['region_f1']:.2f}, connections F1 {mm['region_edge_f1']:.2f}"))
+        figh = "".join(f'<figure><a href="{IMG_REL}/{f}"><img src="{IMG_REL}/{f}" alt="{esc(c)}"></a><figcaption>{esc(c)}</figcaption></figure>' for f, c in figs)
+        ex.append(f"""<article class="example"><h3>Example {n}. {esc(title)} <span class="hint">(test image {idx}, {meta[plan]['rooms']} rooms)</span></h3>
+<div class="panels">{figh}</div></article>""")
+    return f"""<section id="corridors"><h2>9. Corridors first: splitting plans by hallway (CubiCasa test)</h2>
+<p><strong>Idea.</strong> Drafting happens in two steps:</p>
+<ol>
+<li><strong>Step 1:</strong> outline the corridors as rectangular segments, and split the plan into the regions between them.</li>
+<li><strong>Step 2:</strong> the trained model drafts each region (cropped with a strip of its corridor), and the answers are stitched back into one plan.
+An answer room lying mostly on a known corridor becomes that corridor, and a room seen in two crops is kept once.</li>
+</ol>
+<p>Cutting along corridors should split fewer rooms and hide fewer connections than cutting a plan into a grid (section 10), because the
+connections across a cut are mostly room-to-corridor, and step 1 already knows the corridors.</p>
+<p><strong>Test.</strong></p>
+<ul>
+<li><strong>Plans:</strong> 10 held-out test plans with an interior corridor at least 30% of the plan's length, one image per plan, styles alternating.</li>
+<li><strong>Step 1:</strong> stood in for by the true corridor outlines, which makes this an upper bound for what hand-drawn or automatic corridors can give.</li>
+<li><strong>Comparison:</strong> the same model (4-bit-matched merge, on the Mac) on the whole plan and on stitched 2×2 tiles.</li>
+<li><strong>Grading:</strong> every method is graded as a whole plan against the ground truth, with connections to the outside removed on both sides,
+since crops can't tell a cut edge from the outside. "Corridors removed" also drops the true corridor rooms, and answer rooms lying on them,
+so it measures the other rooms, which the corridors don't give away.</li>
+</ul>
+<div class="summary"><strong>Result: splitting by hallway beat both the whole plan and the 2×2 tiles.</strong>
+<ul>
+<li><strong>Rooms F1:</strong> {f2(a['hallway']['region_f1'])}, against {f2(a['whole']['region_f1'])} for the whole plan and {f2(a['tiles']['region_f1'])} for tiles.</li>
+<li><strong>Connections F1:</strong> {f2(a['hallway']['region_edge_f1'])}, against {f2(a['whole']['region_edge_f1'])} and {f2(a['tiles']['region_edge_f1'])}.</li>
+<li><strong>The gain isn't just the corridors given away:</strong> with them removed, the other rooms score {f2(nc['hallway']['region_f1'])} against
+{f2(nc['whole']['region_f1'])}, and their connections {f2(nc['hallway']['region_edge_f1'])} against {f2(nc['whole']['region_edge_f1'])}.</li>
+<li><strong>It helps most where the whole-plan answer adds extra rooms or connects rooms wrongly</strong> (examples 1 and 2).</li>
+<li><strong>It can also lose.</strong> On a clean drawing without text labels (example 3), the crops called every room just "room" and missed some connections:
+each crop sees less of the flat, as in the crop test. Over the 10 plans, type accuracy is about the same as the whole plan's (62% against 61%).</li>
+</ul>
+These are 10 residential plans with the true corridors, so they show what the approach can give when the corridors are right; the school plans
+use hand-drawn corridors instead (<code>hitl/corridors/</code>).</div>
+<div class="legend">{''.join(f'<span><i style="background:{c}"></i>{esc(s_)}</span>' for s_, c in series)}</div>
+{chart}
+<details><summary>Table view</summary>
+<table><thead><tr><th>Rooms scored</th><th>Method</th><th>Rooms F1</th><th>Types correct</th><th>Connections F1</th><th>Rooms F1 (one-to-one)</th>
+<th>Connections F1 (one-to-one)</th><th>True rooms credited</th><th>Drafting minutes (Mac, 10 plans)</th></tr></thead><tbody>{rows}</tbody></table></details>
+<details><summary>Per plan: hallway split better / same / worse</summary>
+<table><thead><tr><th>Rooms scored</th><th>Against</th><th>Metric</th><th>Better / same / worse</th><th>Mean difference</th></tr></thead><tbody>{wl}</tbody></table>
+<p class="note">10 plans: direction only, no significance tests.</p></details>
+<details><summary>Per plan: rooms F1 / connections F1</summary>
+<table><thead><tr><th>Plan</th><th>Size, style</th><th>Rooms</th><th>Corridors</th><th>Regions</th><th>Whole plan</th><th>2×2 tiles</th><th>Hallway split</th></tr></thead>
+<tbody>{prow}</tbody></table></details>
+<h3>Examples</h3>
+<p class="note">Colours as in section 3: green ✓ / red ✗ = credited room with the right / wrong type; orange dashed = extra; yellow dashed = missed; blue lines = connections
+that count, red = missed or wrong; grey = excused.</p>
+{''.join(ex)}
+<p class="note">Files: <code>scripts/corridor_pipeline.py</code> (regions, crops, stitching), <code>scripts/hallway_test.py</code> → <code>reports/hallway_test.json</code>,
+<code>runs/hallway_test/</code>.</p>
 </section>"""
 
 
@@ -1334,7 +1496,7 @@ def crop_section():
                  "".join(f"<td class='num'>{d.loc[g, 'room_f1']:.2f} / {d.loc[g, 'conn_f1']:.2f}</td>" for g in grids) + "</tr>")
     a1, a2, a3u = G[("all", "1x1")], G[("all", "2x2")], G[("all", "3x3up")]
     big = pp[(pp.plan == "cc105")].set_index("grid")
-    return f"""<section id="crops"><h2>9. Crop test: whole plan or tiles?</h2>
+    return f"""<section id="crops"><h2>10. Crop test: whole plan or tiles?</h2>
 <p><strong>Question.</strong> Would the model draft a plan better if it saw it in pieces? The answer matters for the correction tool,
 where real plans are often larger and denser than CubiCasa's. Ten held-out test plans (6 large, 4 medium; each a different plan, both styles)
 were cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
@@ -1395,7 +1557,7 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>10. Examples</h2>',
+    h = ['<section id="examples"><h2>11. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
          'Coloured by the region grade (section 3). '
          f'<span><i style="background:{EDGE_OK}"></i>ground truth: room credited</span>'
@@ -1568,14 +1730,14 @@ and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_ed
 spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), gpt_section(), crop_section(),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), gpt_section(), hallway_section(), crop_section(),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#gpt">GPT-5.5</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#gpt">GPT-5.5</a><a href="#corridors">Corridors first</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,
