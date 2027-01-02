@@ -576,6 +576,77 @@ What the tables show:
 
 Files: `scripts/openrouter_run.py` (the runs), `runs/test/out_gpt55_pilot*.csv` and their `.costs.csv`, and `scripts/gpt55_pilot_eval.py`, which writes `runs/test/graded_gpt55_pilot.csv` and `reports/gpt55_pilot.json`. Budget and cost details: `reports/openrouter_gpt55_estimate.md`.
 
+## Crop test: whole plan or tiles?
+
+**Question.** Would the model draft a plan better if it saw it in pieces? This matters for the correction tool, where real plans are often larger and denser than CubiCasa's.
+
+**Setup:**
+- **Plans:** 10 held-out test plans: 6 large (14–34 rooms) and 4 medium (9–13 rooms). Each is a different plan, with both styles mixed.
+- **Tiles:** each plan was cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
+  - **as cut:** fewer rooms per image, same detail;
+  - **enlarged** to 1,024 px: fewer rooms and more detail.
+- **Zoom** is the detail per room relative to the whole plan, as the model sees it after shrinking to 1,024 px.
+  - ×1 for the whole plan and for tiles as cut: CubiCasa images are already 1,024 px, so cutting alone adds no detail.
+  - ×1.85 for 2×2 tiles enlarged, ×2.7 for 3×3 tiles enlarged.
+  - On a large scan, tiles as cut would also zoom in.
+- **Model:** the trained model ran all 260 tiles on the 3080, exactly as in the benchmark. The whole-plan answers are its test-set answers.
+
+**Scoring.** The ground truth is clipped to each tile:
+- A room at least half inside the tile is expected there, cut to the tile edge.
+- A smaller sliver is ignored, in the ground truth and in the answer.
+- A connection counts when both rooms are expected and the doorway is inside the tile.
+- Connections to the outside are left out, since a tile's edge isn't the building's outside. The whole-plan row here leaves them out too.
+- Counts are pooled over all tiles, under the region grade.
+
+**Results (all 10 plans):**
+
+| Grid | Zoom | Tiles | Rooms F1 | Types correct | Connections F1 | Plan's rooms found in some tile | Plan's connections inside some tile | Cut off | Minutes (3080) |
+|---|---|---|---|---|---|---|---|---|---|
+| **Whole plan** | ×1 | 10 | **0.81** | **70%** | **0.70** | **82%** | 100% | 1 | 22 |
+| 2×2 | ×1 | 40 | 0.73 | 48% | 0.57 | 82% | 72% | 0 | 22 |
+| 2×2 enlarged | ×1.85 | 40 | 0.72 | 53% | 0.57 | 75% | 72% | 1 | 25 |
+| 3×3 | ×1 | 90 | 0.59 | 44% | 0.38 | 71% | 53% | 2 | 36 |
+| 3×3 enlarged | ×2.7 | 90 | 0.70 | 39% | 0.51 | 79% | 53% | 1 | 29 |
+
+By plan size (rooms F1 / connections F1):
+
+| Grid | Zoom | Large (6 plans) | Medium (4 plans) |
+|---|---|---|---|
+| **Whole plan** | ×1 | **0.75** / **0.62** | **0.94** / **0.88** |
+| 2×2 | ×1 | 0.69 / 0.52 | 0.88 / 0.79 |
+| 2×2 enlarged | ×1.85 | 0.69 / 0.56 | 0.78 / 0.62 |
+| 3×3 | ×1 | 0.59 / 0.43 | 0.62 / 0.14 |
+| 3×3 enlarged | ×2.7 | 0.69 / 0.51 | 0.74 / 0.45 |
+
+Plans better / same / worse than the whole plan:
+
+| Grid | Zoom | Rooms F1 | Types correct | Connections F1 |
+|---|---|---|---|---|
+| 2×2 | ×1 | 1 / 1 / 8 | 1 / 1 / 8 | 4 / 0 / 6 |
+| 2×2 enlarged | ×1.85 | 2 / 0 / 8 | 1 / 0 / 9 | 5 / 0 / 5 |
+| 3×3 | ×1 | 2 / 0 / 8 | 1 / 1 / 8 | 1 / 1 / 8 |
+| 3×3 enlarged | ×2.7 | 1 / 0 / 9 | 1 / 0 / 9 | 2 / 0 / 8 |
+
+With 10 plans these counts show direction only, so there are no significance tests.
+
+What the tables show:
+- **On CubiCasa-sized plans, the whole plan is best** on rooms, types and connections, for large and medium plans alike.
+- **Room types suffer most:** 70% correct on whole plans, 39–53% on tiles. With most of the flat cut away, the model loses context; in one tile a living room becomes "room", in another "garage".
+- **Cuts hide connections.** Only 72% (2×2) and 53% (3×3) of a plan's connections lie whole inside any tile. Those can't be recovered from the tiles at all, on top of the lower F1 for the connections that are visible.
+- **Zoom helps small tiles, not large ones.** Enlarging 3×3 tiles (zoom ×2.7) lifts rooms from 0.59 to 0.70 and connections from 0.38 to 0.51. Enlarging 2×2 tiles (zoom ×1.85) changes little. Neither beats the whole plan.
+- **3×3 tiles are too small for some rooms:** 8 rooms are never even half inside any tile.
+- **The exception is a plan too big for one answer.** The largest plan (cc105, 34 rooms) looped and was cut off as a whole, scoring 0. Its 2×2 tiles found 47% of its rooms, and its enlarged 3×3 tiles 56%.
+
+**For the correction tool:**
+- Draft whole plans.
+- Cut a plan only if its whole-plan answer runs out of room, and then into as few pieces as needed.
+- These results are for CubiCasa plans at 1,024 px. Real, higher-resolution scans may behave differently, so the annotation zoom test in `tools/annotator/HITL_FOLDERS.md` is still worth running on 2–3 of your own plans.
+
+**Files:**
+- `scripts/crop_test.py build` makes the tiles and the 3080 archive; `import` scores the returned answers.
+- Pooled results: `reports/crop_test.json`.
+- Per tile and per plan: `runs/crop_test/zoom_test/zoom_scores.csv` and `zoom_summary.csv`.
+
 ## Corridors first: splitting plans by hallway (CubiCasa test)
 
 **Idea.** Draft in two steps:
@@ -655,77 +726,6 @@ What the tables show:
 ![whole plan](gpu_4b_results/test_00138_hall_whole.jpg) ![2x2 tiles](gpu_4b_results/test_00138_hall_tiles.jpg) ![hallway split](gpu_4b_results/test_00138_hall_hallway.jpg)
 
 Files: `scripts/corridor_pipeline.py` (regions, crops, stitching); `scripts/hallway_test.py` (build, then grade after drafting on the Mac), which writes `reports/hallway_test.json`, `runs/hallway_test/scores.csv` and the stitched answers in `runs/hallway_test/answers/`.
-
-## Crop test: whole plan or tiles?
-
-**Question.** Would the model draft a plan better if it saw it in pieces? This matters for the correction tool, where real plans are often larger and denser than CubiCasa's.
-
-**Setup:**
-- **Plans:** 10 held-out test plans: 6 large (14–34 rooms) and 4 medium (9–13 rooms). Each is a different plan, with both styles mixed.
-- **Tiles:** each plan was cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
-  - **as cut:** fewer rooms per image, same detail;
-  - **enlarged** to 1,024 px: fewer rooms and more detail.
-- **Zoom** is the detail per room relative to the whole plan, as the model sees it after shrinking to 1,024 px.
-  - ×1 for the whole plan and for tiles as cut: CubiCasa images are already 1,024 px, so cutting alone adds no detail.
-  - ×1.85 for 2×2 tiles enlarged, ×2.7 for 3×3 tiles enlarged.
-  - On a large scan, tiles as cut would also zoom in.
-- **Model:** the trained model ran all 260 tiles on the 3080, exactly as in the benchmark. The whole-plan answers are its test-set answers.
-
-**Scoring.** The ground truth is clipped to each tile:
-- A room at least half inside the tile is expected there, cut to the tile edge.
-- A smaller sliver is ignored, in the ground truth and in the answer.
-- A connection counts when both rooms are expected and the doorway is inside the tile.
-- Connections to the outside are left out, since a tile's edge isn't the building's outside. The whole-plan row here leaves them out too.
-- Counts are pooled over all tiles, under the region grade.
-
-**Results (all 10 plans):**
-
-| Grid | Zoom | Tiles | Rooms F1 | Types correct | Connections F1 | Plan's rooms found in some tile | Plan's connections inside some tile | Cut off | Minutes (3080) |
-|---|---|---|---|---|---|---|---|---|---|
-| **Whole plan** | ×1 | 10 | **0.81** | **70%** | **0.70** | **82%** | 100% | 1 | 22 |
-| 2×2 | ×1 | 40 | 0.73 | 48% | 0.57 | 82% | 72% | 0 | 22 |
-| 2×2 enlarged | ×1.85 | 40 | 0.72 | 53% | 0.57 | 75% | 72% | 1 | 25 |
-| 3×3 | ×1 | 90 | 0.59 | 44% | 0.38 | 71% | 53% | 2 | 36 |
-| 3×3 enlarged | ×2.7 | 90 | 0.70 | 39% | 0.51 | 79% | 53% | 1 | 29 |
-
-By plan size (rooms F1 / connections F1):
-
-| Grid | Zoom | Large (6 plans) | Medium (4 plans) |
-|---|---|---|---|
-| **Whole plan** | ×1 | **0.75** / **0.62** | **0.94** / **0.88** |
-| 2×2 | ×1 | 0.69 / 0.52 | 0.88 / 0.79 |
-| 2×2 enlarged | ×1.85 | 0.69 / 0.56 | 0.78 / 0.62 |
-| 3×3 | ×1 | 0.59 / 0.43 | 0.62 / 0.14 |
-| 3×3 enlarged | ×2.7 | 0.69 / 0.51 | 0.74 / 0.45 |
-
-Plans better / same / worse than the whole plan:
-
-| Grid | Zoom | Rooms F1 | Types correct | Connections F1 |
-|---|---|---|---|---|
-| 2×2 | ×1 | 1 / 1 / 8 | 1 / 1 / 8 | 4 / 0 / 6 |
-| 2×2 enlarged | ×1.85 | 2 / 0 / 8 | 1 / 0 / 9 | 5 / 0 / 5 |
-| 3×3 | ×1 | 2 / 0 / 8 | 1 / 1 / 8 | 1 / 1 / 8 |
-| 3×3 enlarged | ×2.7 | 1 / 0 / 9 | 1 / 0 / 9 | 2 / 0 / 8 |
-
-With 10 plans these counts show direction only, so there are no significance tests.
-
-What the tables show:
-- **On CubiCasa-sized plans, the whole plan is best** on rooms, types and connections, for large and medium plans alike.
-- **Room types suffer most:** 70% correct on whole plans, 39–53% on tiles. With most of the flat cut away, the model loses context; in one tile a living room becomes "room", in another "garage".
-- **Cuts hide connections.** Only 72% (2×2) and 53% (3×3) of a plan's connections lie whole inside any tile. Those can't be recovered from the tiles at all, on top of the lower F1 for the connections that are visible.
-- **Zoom helps small tiles, not large ones.** Enlarging 3×3 tiles (zoom ×2.7) lifts rooms from 0.59 to 0.70 and connections from 0.38 to 0.51. Enlarging 2×2 tiles (zoom ×1.85) changes little. Neither beats the whole plan.
-- **3×3 tiles are too small for some rooms:** 8 rooms are never even half inside any tile.
-- **The exception is a plan too big for one answer.** The largest plan (cc105, 34 rooms) looped and was cut off as a whole, scoring 0. Its 2×2 tiles found 47% of its rooms, and its enlarged 3×3 tiles 56%.
-
-**For the correction tool:**
-- Draft whole plans.
-- Cut a plan only if its whole-plan answer runs out of room, and then into as few pieces as needed.
-- These results are for CubiCasa plans at 1,024 px. Real, higher-resolution scans may behave differently, so the annotation zoom test in `tools/annotator/HITL_FOLDERS.md` is still worth running on 2–3 of your own plans.
-
-**Files:**
-- `scripts/crop_test.py build` makes the tiles and the 3080 archive; `import` scores the returned answers.
-- Pooled results: `reports/crop_test.json`.
-- Per tile and per plan: `runs/crop_test/zoom_test/zoom_scores.csv` and `zoom_summary.csv`.
 
 ## Possible next steps (not started; each needs your go-ahead)
 

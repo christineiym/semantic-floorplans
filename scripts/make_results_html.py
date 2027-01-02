@@ -1349,7 +1349,7 @@ METHOD_NAME = {"whole": "Whole plan", "tiles": "2×2 tiles, stitched", "hallway"
 
 
 def hallway_section():
-    """Section 9: two-step drafting, corridors first (reports/hallway_test.json, from scripts/hallway_test.py)."""
+    """Section 10: two-step drafting, corridors first (reports/hallway_test.json, from scripts/hallway_test.py)."""
     p = os.path.join(ROOT, "reports", "hallway_test.json")
     if not os.path.exists(p):
         return ""
@@ -1406,14 +1406,14 @@ def hallway_section():
         figh = "".join(f'<figure><a href="{IMG_REL}/{f}"><img src="{IMG_REL}/{f}" alt="{esc(c)}"></a><figcaption>{esc(c)}</figcaption></figure>' for f, c in figs)
         ex.append(f"""<article class="example"><h3>Example {n}. {esc(title)} <span class="hint">(test image {idx}, {meta[plan]['rooms']} rooms)</span></h3>
 <div class="panels">{figh}</div></article>""")
-    return f"""<section id="corridors"><h2>9. Corridors first: splitting plans by hallway (CubiCasa test)</h2>
+    return f"""<section id="corridors"><h2>10. Corridors first: splitting plans by hallway (CubiCasa test)</h2>
 <p><strong>Idea.</strong> Drafting happens in two steps:</p>
 <ol>
 <li><strong>Step 1:</strong> outline the corridors as rectangular segments, and split the plan into the regions between them.</li>
 <li><strong>Step 2:</strong> the trained model drafts each region (cropped with a strip of its corridor), and the answers are stitched back into one plan.
 An answer room lying mostly on a known corridor becomes that corridor, and a room seen in two crops is kept once.</li>
 </ol>
-<p>Cutting along corridors should split fewer rooms and hide fewer connections than cutting a plan into a grid (section 10), because the
+<p>Cutting along corridors should split fewer rooms and hide fewer connections than cutting a plan into a grid (section 9), because the
 connections across a cut are mostly room-to-corridor, and step 1 already knows the corridors.</p>
 <p><strong>Test.</strong></p>
 <ul>
@@ -1496,7 +1496,7 @@ def crop_section():
                  "".join(f"<td class='num'>{d.loc[g, 'room_f1']:.2f} / {d.loc[g, 'conn_f1']:.2f}</td>" for g in grids) + "</tr>")
     a1, a2, a3u = G[("all", "1x1")], G[("all", "2x2")], G[("all", "3x3up")]
     big = pp[(pp.plan == "cc105")].set_index("grid")
-    return f"""<section id="crops"><h2>10. Crop test: whole plan or tiles?</h2>
+    return f"""<section id="crops"><h2>9. Crop test: whole plan or tiles?</h2>
 <p><strong>Question.</strong> Would the model draft a plan better if it saw it in pieces? The answer matters for the correction tool,
 where real plans are often larger and denser than CubiCasa's. Ten held-out test plans (6 large, 4 medium; each a different plan, both styles)
 were cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
@@ -1730,14 +1730,14 @@ and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_ed
 spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), gpt_section(), hallway_section(), crop_section(),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), gpt_section(), crop_section(), hallway_section(),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#gpt">GPT-5.5</a><a href="#corridors">Corridors first</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#gpt">GPT-5.5</a><a href="#crops">Crop test</a><a href="#corridors">Corridors first</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,
