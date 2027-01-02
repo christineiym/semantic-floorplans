@@ -12,6 +12,7 @@
 - **Under the stricter one-to-one grade** the same answers score room F1 0.85 and connection F1 0.66. The difference is mostly open-plan spaces (kitchen + dining, entry + kitchen) drawn as one room, which the one-to-one grade punishes twice: once for the room, and again for every connection touching it.
 - **It scores almost the same on validation as on test** (room F1 0.91 vs. 0.90; connection F1 0.81 vs. 0.80), so it isn't memorising the plans it trained on.
 - **The connections it does find are almost always described correctly** (one-to-one): door vs. open 98% right, side direction 98%, clockwise neighbour order 99%. The JSON is valid in 98% of answers.
+- **It puts connections on the right wall (N/E/S/W) 98.2% of the time** (see "Connection directions"), and it reads the doors, not just where rooms sit. It doesn't learn where along the wall a door is, because the training answers don't say.
 - **Three weak spots:**
   1. **Room types on clean renders.** It gets 62% right there, against 91% on original drawings. When it's wrong it usually still reports high confidence.
   2. **Large plans (14+ rooms).** Room F1 is about 0.81 and connection F1 about 0.68.
@@ -252,6 +253,63 @@ Three test answers didn't finish: images 105 (large, original, 34 rooms), 127 (l
 - **So these are loops, not answers that were simply too long.** A repetition penalty or a stop on repeated n-grams at inference would likely turn them into usable partial answers, though under our rules a cut-off answer still scores zero.
 - **Cost:** they take about 2 points off test room F1 (0.86 without them).
 - They're listed in `runs/test/cutoff_gpu4b_best.csv`.
+
+## Connection directions
+
+Every connection sits in a wall of each room it joins, and each wall has a compass direction (north is up on the plan). This is what buildLang's sides encode, and what a route description needs ("the door on the south wall").
+
+**Where the true direction comes from.** The ground truth is built from CubiCasa's door annotations:
+- Each door is a rectangle in a wall. The parser finds the rooms on its two faces and puts the link on the side of each room that contains the door.
+- Open connections (no door) go on the shared wall.
+- So each true link carries the direction of the wall its doorway is in.
+
+**How it's scored:** the same way as "side direction correct" above.
+- Only rooms matched one-to-one (IoU ≥ 0.5) count, and only neighbours that appear exactly once around the room in both answer and ground truth. Pairs joined by two doors are skipped, and the outside counts as a neighbour.
+- Each end of a connection is scored separately.
+- On the test set that covers 2,085 connection ends in 144 images: about 57% of the 3,656 true connection ends. The rest belong to rooms not matched one-to-one, or to pairs joined by two doors.
+- The region grade doesn't score directions: a merged room has no single wall for a link.
+
+**Results (test, held out):**
+
+| | Connection ends | Right wall | 95% CI |
+|---|---|---|---|
+| **All** | 2,085 | **98.2%** | 97.3–99.1% |
+| Within 45° | | 98.9% | |
+| Between rooms, door | 1,616 | 98.7% | 97.8–99.5% |
+| Between rooms, open (no door) | 397 | 96.0% | 92.8–98.5% |
+| To the outside, door | 71 | 100% | |
+| Small / medium / large plans | 400 / 771 / 914 | 98.5% / 98.8% / 97.6% | |
+| Original / clean style | 1,060 / 1,025 | 97.6% / 98.8% | |
+
+CI: cluster bootstrap over plans. On the 60 validation images (not held out) it's 97.5% of 870. The untrained model, format repaired, has only 25 scorable connection ends on test (it rarely matches rooms), of which 80% are right; too few to compare.
+
+By true direction: north 98.7% (522), east 98.9% (463), south 98.6% (574), west 98.5% (464). Diagonal walls are rare (62 ends) and harder: 79–92%.
+
+Confusion (rows: true; columns: the model's; diagonal walls omitted, 62 ends):
+
+| True \ answer | N | E | S | W |
+|---|---|---|---|---|
+| N | **515** | 4 | · | 2 |
+| E | 1 | **458** | 4 | · |
+| S | · | 2 | **566** | 4 |
+| W | 4 | 1 | 1 | **457** |
+
+What the tables show:
+- **When the model finds a connection, it almost always puts it on the right wall.**
+- **Misses:** 22 are 90° off, 14 are 45° off (all on a diagonal wall) and 1 is 180° off.
+- **Misses come in pairs.** Of the 36 wrong ends whose other end is also scored, 34 have both ends wrong: they move together to another wall the two rooms share. The model puts the doorway on the wrong shared wall, rather than contradicting itself.
+- **Open connections are harder** (96.0% vs. 98.7% for doors). With no door drawn, the opening can span more than one wall.
+- **It reads doors, not just room positions.**
+  - Guessing the direction from where the neighbour's centre lies, using the true outlines, is right 91.1% of the time on the same 1,951 room-to-room connection ends; the model is right 98.6%.
+  - The model is right on 168 where that guess is wrong, and wrong on 21 where it's right (exact McNemar, p < 0.001).
+- **Its connections are consistent:** where a connection is listed on both rooms, the two walls face each other (north–south, east–west) in 99.4% of the model's connections (1,433), and in 100% of the true ones.
+
+**What the model doesn't learn: where along the wall the door is.**
+- The training answers say which wall each connection is on, and in which order connections come along a room's walls (neighbour order, 99% right).
+- They don't say where along the wall the door is, how wide it is or which way it swings, although CubiCasa draws every door.
+- So the model locates doors only to the wall. Distances measured through doorways, or a door's exact position for navigation, would need door positions in the answer format and a new training run.
+
+Files: `scripts/direction_stats.py --split test --model gpu4b_best` writes `runs/test/directions_gpu4b_best.csv` (one row per connection end) and `reports/directions_test_gpu4b_best.json`.
 
 ## Before vs. after training
 
@@ -505,6 +563,7 @@ What the tables show:
 2. **Calibrate confidence on clean renders.** Options include training clean-style rooms toward lower confidence, or calibrating after the fact on validation. This changes what is trained, so I'd ask first.
 3. **A second epoch.** ~27 h on the 3080. Validation loss suggests only a small gain.
 4. **Paid frontier baselines** (Phase 4) are still blocked until you approve a model and a budget.
+5. **Teach door positions.** Add each door's position along its wall (and possibly its width) to the answer format, taken from CubiCasa's door rectangles, then retrain (about 27 h per epoch on the 3080). Needs a format decision: buildLang has no syntax for it, so it would go in the JSON, or as a comment in buildLang. This changes what is trained, so it needs your go-ahead.
 
 ## Files
 
@@ -522,6 +581,7 @@ All under `runs/`, which is kept out of git.
 - **Regrade:** `python scripts/run_benchmark.py grade --out runs/test --model gpu4b_best`.
 - **Region grade:** `runs/<split>/regions_<model>.csv` (per image) and `reports/regions_<split>.json` (means, totals, paired tests), from `python scripts/grade_regions.py`.
 - **Room-shape statistics:** `runs/test/shapes_<model>.csv` (one row per true room; rebuilt automatically by the HTML generator).
+- **Connection directions:** `python scripts/direction_stats.py --split test --model gpu4b_best` (also `--split val`, `--model gpu4b_base_lenient`).
 - **Rebuild the pages:** `python scripts/compare_models.py --split val && python scripts/compare_models.py --split test && python scripts/grade_regions.py && python scripts/make_results_html.py && python scripts/make_inspector_html.py`.
 
 Data: CubiCasa5K (Kalervo et al., 2019), CC BY-NC 4.0, research use only.

@@ -689,7 +689,7 @@ def results_section(slug, base=None):
     tbl = ('<h3>Held-out scores (test set, 150 images)</h3>'
            '<p>Neither model was trained on these images or tuned with them, so these are the numbers to quote. Region grade (section 3).</p>'
            + metric_table(cols, METRICS_PRIMARY, "Metric (test, held out)") +
-           ('<p class="note">“Format repaired” means two mechanical fixes to the untrained answers before grading (section 6). The untrained '
+           ('<p class="note">“Format repaired” means two mechanical fixes to the untrained answers before grading (section 7). The untrained '
             'model\'s type score comes only from the few rooms it got credit for, so it is not comparable to the trained model\'s.</p>'
             if bt is not None else '') +
            '<h3>Secondary: one-to-one grade (test)</h3>'
@@ -1089,7 +1089,7 @@ def base_section(slug, base):
     T = load_compare(slug, base, "test") if base else None
     V = load_compare(slug, base, "val") if base else None
     if T is None and V is None:
-        return """<section id="baseline"><h2>6. Before vs. after training</h2>
+        return """<section id="baseline"><h2>7. Before vs. after training</h2>
 <div class="pending"><strong>Pending.</strong> The untrained Qwen3.5-4B has not been graded yet.</div></section>"""
     main = T or V
     S = main["lenient"]
@@ -1105,7 +1105,7 @@ def base_section(slug, base):
     if T is not None and V is not None:
         val_part = f"""<details class="split"><summary>The same comparison on the 60 validation images (not held out for the trained model)</summary>
 {HELD_NOTE}{compare_block(V, base)}</details>"""
-    return f"""<section id="baseline"><h2>6. Before vs. after training</h2>
+    return f"""<section id="baseline"><h2>7. Before vs. after training</h2>
 <p>The same Qwen3.5-4B before fine-tuning, with the same prompt, image size and 6,500-token limit, on the same
 {S['n_images']} {SPLIT_NAME[split]} images ({S['n_plans']} plans, each in both styles). <strong>Training made the difference between a model that
 cannot do the task and one that mostly can.</strong> Even with its formatting mistakes repaired, the untrained model writes
@@ -1131,6 +1131,87 @@ both models have one; read them as indicative. Direction, door/open and order ne
 but their loss picked the trained model's checkpoint (the final step won, so the choice changed nothing); that comparison is shown separately below.</li>
 </ul></details>
 {val_part}
+</section>"""
+
+
+DIR_NAME = {"N": "north", "E": "east", "S": "south", "W": "west", "NE": "north-east", "NW": "north-west", "SE": "south-east", "SW": "south-west"}
+
+
+def direction_section(slug):
+    """Section 6: connection directions (reports/directions_test_<slug>.json, from scripts/direction_stats.py)."""
+    p = os.path.join(ROOT, "reports", f"directions_test_{slug}.json")
+    if not os.path.exists(p):
+        return ""
+    R = json.load(open(p))
+    pv = os.path.join(ROOT, "reports", f"directions_val_{slug}.json")
+    V = json.load(open(pv)) if os.path.exists(pv) else None
+    pb = os.path.join(ROOT, "reports", "directions_test_gpu4b_base_lenient.json")
+    Bz = json.load(open(pb)) if os.path.exists(pb) else None
+    o = R["overall"]
+    pct = lambda v: f"{100 * v:.1f}%"  # noqa: E731
+    ci = lambda a: f"[{100 * a['ci'][0]:.1f}, {100 * a['ci'][1]:.1f}]" if a.get("ci") else "–"  # noqa: E731
+    order = ["N", "E", "S", "W", "NE", "SE", "SW", "NW"]
+    bars = bar_chart([(f"{DIR_NAME[d]} (n = {R['by_true_dir'][d]['n']})", R["by_true_dir"][d]["acc"]) for d in order if d in R["by_true_dir"]],
+                     max_v=1.0, label_w=170, fmt_v=lambda v: f"{100 * v:.1f}%")
+    cols = [d for d in order if any(d in r for r in R["confusion"].values())]
+    conf = "".join(f"<tr><td>{DIR_NAME[g]}</td>" + "".join(
+        f"<td class='num'>{'<strong>' if g == a_ else ''}{R['confusion'][g].get(a_, 0) or '·'}{'</strong>' if g == a_ else ''}</td>" for a_ in cols) + "</tr>"
+        for g in order if g in R["confusion"])
+    grp = lambda title, d: "".join(f"<tr><td>{title(k)}</td><td class='num'>{v['n']:,}</td><td class='num'>{pct(v['acc'])}</td><td class='num'>{ci(v)}</td></tr>"  # noqa: E731
+                                   for k, v in d.items() if v["n"])
+    kinds = grp(lambda k: {"room, door": "between rooms, door", "room, open": "between rooms, open (no door)",
+                           "outside, door": "to the outside, door", "outside, open": "to the outside, open"}.get(k, k), R["by_target_kind"])
+    sizes = grp(lambda k: f"{k} plans", R["by_difficulty"]) + grp(lambda k: f"{k} style", R["by_style"])
+    off = R["degrees_off"]
+    cr = R["centre_rule"]
+    fa = R["facing"]
+    extra = ""
+    if V:
+        extra += f" On the 60 validation images (<span class=\"nh\">not held out</span>) it's {pct(V['overall']['acc'])} of {V['overall']['n']:,}."
+    if Bz:
+        extra += (f" The untrained model, format repaired, has only {Bz['overall']['n']} scorable connection ends on test (it rarely matches rooms), "
+                  f"of which {pct(Bz['overall']['acc'])} are right; too few to compare.")
+    return f"""<section id="directions"><h2>6. Connection directions</h2>
+<p>Every connection sits in a wall of each room it joins, and each wall has a compass direction (north is up on the plan).
+This is what buildLang's sides encode and what a route description needs ("the door on the south wall").</p>
+<p><strong>Where the true direction comes from.</strong> The ground truth is built from CubiCasa's door annotations: each door is a
+rectangle in a wall; the parser finds the rooms on its two faces and puts the link on the side of each room that contains the door.
+Open connections (no door) go on the shared wall. So each true link carries the direction of the wall its doorway is in.</p>
+<p><strong>How it's scored.</strong> The same way as "side direction correct" in section 4:</p>
+<ul>
+<li>Only rooms matched one-to-one (IoU ≥ 0.5) count, and only neighbours that appear exactly once around the room in both the answer and the
+ground truth. Pairs joined by two doors are skipped, and the outside counts as a neighbour.</li>
+<li>Each end of a connection is scored separately, as right or wrong.</li>
+<li>On the test set that covers {o['n']:,} connection ends in {R['images']} images, about 57% of all true connection ends. The rest belong to rooms
+that weren't matched one-to-one, or to pairs joined by two doors. The region grade doesn't score directions, because a merged room has no single wall for a link.</li>
+</ul>
+<div class="summary"><strong>Result: when the model finds a connection, it almost always puts it on the right wall.</strong>
+<ul>
+<li><strong>Overall:</strong> {pct(o['acc'])} of connection ends are on the right wall {ci(o)}; {pct(R['within_45'])} are within 45°.</li>
+<li><strong>Misses:</strong> {off.get('90', 0)} of them are 90° off, {off.get('45', 0)} are 45° off (all of them on a diagonal wall) and {off.get('180', 0)} is 180° off.</li>
+<li><strong>Misses come in pairs.</strong> Of the 36 wrong ends whose other end is also scored, 34 have both ends wrong: they move together to another
+wall the two rooms share. The model puts the doorway on the wrong shared wall, rather than contradicting itself.</li>
+<li><strong>Open connections are harder:</strong> {pct(R['by_target_kind']['room, open']['acc'])} right, against {pct(R['by_target_kind']['room, door']['acc'])} for doors.
+With no door drawn, the opening can span more than one wall.</li>
+<li><strong>It reads doors, not just room positions.</strong> Guessing the direction from where the neighbour's centre lies, using the true outlines, is
+right {pct(cr['acc_true_outlines'])} of the time on the same connections. The model gets {cr['model_right_rule_wrong']} of them right where that guess is wrong,
+and {cr['model_wrong_rule_right']} wrong where it's right (exact McNemar, p &lt; 0.001).</li>
+<li><strong>Consistency:</strong> for connections listed on both rooms, the two walls face each other (north–south, east–west) in {pct(fa['answer']['share'])} of the
+model's connections ({fa['answer']['n']:,}), and in {pct(fa['truth']['share'])} of the true ones.</li>
+</ul>{extra}</div>
+<h3>By true direction</h3>
+{bars}
+<details><summary>Confusion table (rows: true direction; columns: the model's)</summary>
+<table class="compact"><thead><tr><th>True \\ answer</th>{''.join(f'<th>{a_}</th>' for a_ in cols)}</tr></thead><tbody>{conf}</tbody></table>
+<p class="note">Diagonal walls are rare ({R['diagonal_true']} of {o['n']:,} connection ends) and account for all 45° misses.</p></details>
+<h3>By kind of connection, plan size and style</h3>
+<table><thead><tr><th>Group</th><th>Connection ends</th><th>Right wall</th><th>95% CI</th></tr></thead><tbody>{kinds}{sizes}</tbody></table>
+<p class="note">CI: cluster bootstrap over plans. The outside-door row is 100%.</p>
+<h3>What the model doesn't learn: where along the wall the door is</h3>
+<p>The training answers say which wall each connection is on, and in which order connections come along a room's walls (neighbour order, 99% right).
+They don't say where along the wall the door is, how wide it is or which way it swings, although CubiCasa draws every door.
+So the model locates doors only to the wall. Distances measured through doorways, or a door's exact position for navigation, would need door positions
+in the answer format and a new training run.</p>
 </section>"""
 
 
@@ -1174,7 +1255,7 @@ def crop_section():
                  "".join(f"<td class='num'>{d.loc[g, 'room_f1']:.2f} / {d.loc[g, 'conn_f1']:.2f}</td>" for g in grids) + "</tr>")
     a1, a2, a3u = G[("all", "1x1")], G[("all", "2x2")], G[("all", "3x3up")]
     big = pp[(pp.plan == "cc105")].set_index("grid")
-    return f"""<section id="crops"><h2>7. Crop test: whole plan or tiles?</h2>
+    return f"""<section id="crops"><h2>8. Crop test: whole plan or tiles?</h2>
 <p><strong>Question.</strong> Would the model draft a plan better if it saw it in pieces? The answer matters for the correction tool,
 where real plans are often larger and denser than CubiCasa's. Ten held-out test plans (6 large, 4 medium; each a different plan, both styles)
 were cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
@@ -1235,7 +1316,7 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>8. Examples</h2>',
+    h = ['<section id="examples"><h2>9. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
          'Coloured by the region grade (section 3). '
          f'<span><i style="background:{EDGE_OK}"></i>ground truth: room credited</span>'
@@ -1408,14 +1489,14 @@ and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_ed
 spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), base_section(a.slug, a.base), crop_section(),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), crop_section(),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#baseline">Before vs. after</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,

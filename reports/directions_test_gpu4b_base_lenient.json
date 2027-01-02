@@ -1,0 +1,178 @@
+{
+ "model": "gpu4b_base_lenient",
+ "split": "test",
+ "images": 10,
+ "overall": {
+  "n": 25,
+  "acc": 0.8,
+  "ci": [
+   0.5909090909090909,
+   0.9565217391304348
+  ]
+ },
+ "within_45": 0.8,
+ "degrees_off": {
+  "0": 20,
+  "90": 5
+ },
+ "by_true_dir": {
+  "E": {
+   "n": 7,
+   "acc": 0.7142857142857143,
+   "ci": null
+  },
+  "N": {
+   "n": 5,
+   "acc": 1.0,
+   "ci": null
+  },
+  "S": {
+   "n": 5,
+   "acc": 1.0,
+   "ci": null
+  },
+  "W": {
+   "n": 8,
+   "acc": 0.625,
+   "ci": null
+  }
+ },
+ "confusion": {
+  "E": {
+   "E": 5,
+   "N": 1,
+   "S": 1,
+   "W": 0
+  },
+  "N": {
+   "E": 0,
+   "N": 5,
+   "S": 0,
+   "W": 0
+  },
+  "S": {
+   "E": 0,
+   "N": 0,
+   "S": 5,
+   "W": 0
+  },
+  "W": {
+   "E": 0,
+   "N": 1,
+   "S": 2,
+   "W": 5
+  }
+ },
+ "by_target_kind": {
+  "room, door": {
+   "n": 15,
+   "acc": 0.7333333333333333,
+   "ci": null
+  },
+  "room, open": {
+   "n": 10,
+   "acc": 0.9,
+   "ci": null
+  }
+ },
+ "by_difficulty": {
+  "small": {
+   "n": 11,
+   "acc": 0.8181818181818182,
+   "ci": null
+  },
+  "medium": {
+   "n": 6,
+   "acc": 0.6666666666666666,
+   "ci": null
+  },
+  "large": {
+   "n": 8,
+   "acc": 0.875,
+   "ci": null
+  }
+ },
+ "by_style": {
+  "original": {
+   "n": 15,
+   "acc": 0.8666666666666667,
+   "ci": null
+  },
+  "clean": {
+   "n": 10,
+   "acc": 0.7,
+   "ci": null
+  }
+ },
+ "true_dir_share": {
+  "N": 0.2,
+  "E": 0.28,
+  "S": 0.2,
+  "W": 0.32
+ },
+ "diagonal_true": 0,
+ "centre_rule": {
+  "n": 25,
+  "acc_true_outlines": 1.0,
+  "model_acc_same_connections": 0.8,
+  "model_right_rule_wrong": 0,
+  "model_wrong_rule_right": 5
+ },
+ "facing": {
+  "truth": {
+   "n": 1694,
+   "share": 1.0
+  },
+  "answer": {
+   "n": 458,
+   "share": 0.5960698689956332
+  }
+ },
+ "by_room_type": {
+  "living": {
+   "n": 6,
+   "acc": 0.8333333333333334,
+   "ci": null
+  },
+  "unknown": {
+   "n": 5,
+   "acc": 1.0,
+   "ci": null
+  },
+  "room": {
+   "n": 3,
+   "acc": 0.6666666666666666,
+   "ci": null
+  },
+  "kitchen": {
+   "n": 3,
+   "acc": 1.0,
+   "ci": null
+  },
+  "entry": {
+   "n": 2,
+   "acc": 0.0,
+   "ci": null
+  },
+  "bedroom": {
+   "n": 2,
+   "acc": 0.5,
+   "ci": null
+  },
+  "dining": {
+   "n": 2,
+   "acc": 1.0,
+   "ci": null
+  },
+  "bathroom": {
+   "n": 1,
+   "acc": 1.0,
+   "ci": null
+  },
+  "outdoor": {
+   "n": 1,
+   "acc": 1.0,
+   "ci": null
+  }
+ }
+}
