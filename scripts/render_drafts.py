@@ -6,7 +6,7 @@ For each image in the folder that has annotations/<name>.draft.json:
   * the model's JSON answer, converted to buildLang (src/floorgraph/buildlang.py);
   * a Graphviz drawing of the room graph: one node per room, laid out by neato starting from the room's position on the plan, moved
     apart only where labels would overlap (neato, overlap=prism); solid line = door, dashed = open, grey box = outside;
-  * the plan with the answer's room outlines drawn on top.
+  * the plan with the answer's room outlines drawn on top, and the plan with its connections drawn through their walls.
 Writes <out>/<title slug>_buildlang.txt (all plans), <out>/<title slug>.html (self-contained) and
 <out>/graphs/<title slug>/<name>.{dot,svg}. Needs Graphviz's `neato` on the PATH.
 """
@@ -146,6 +146,61 @@ def overlay_svg(img_b64, W, H, task, labels=None):
             + "".join(polys) + "</svg>")
 
 
+def connections_svg(img_b64, W, H, task):
+    """Plan with the answer's connections drawn through their doorways: room centre -> middle of the wall the link is
+    on -> middle of the neighbour's wall -> neighbour's centre. Each end is labelled with its wall's direction, just
+    inside the room. Solid = door, dashed = open, red = the two walls don't face each other; outside links end in a
+    small grey square at the wall."""
+    u = max(W, H)
+    def P(p):
+        return p[0] / 1000 * W, p[1] / 1000 * H
+    by = {r["id"]: r for r in task["rooms"]}
+    cen = {r["id"]: P(centroid(r["polygon"])) for r in task["rooms"]}
+    wall = {}  # (room, neighbour) -> (x, y) middle of the wall carrying the link
+    for r in task["rooms"]:
+        pts = [P(p) for p in r["polygon"]]
+        for i, sd in enumerate(r.get("sides", [])):
+            a, b = pts[i % len(pts)], pts[(i + 1) % len(pts)]
+            for l in sd.get("links", []):
+                wall.setdefault((r["id"], str(l).lstrip("|")), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+    out = [f'<svg viewBox="0 0 {W} {H}" class="plan"><image href="data:image/jpeg;base64,{img_b64}" width="{W}" height="{H}" opacity="0.55"/>']
+    for r in task["rooms"]:
+        pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in (P(p) for p in r["polygon"]))
+        out.append(f'<polygon points="{pts}" fill="none" stroke="#1f3b73" stroke-opacity="0.45" stroke-width="{u / 900:.1f}"/>')
+    labels, dots = [], []
+    def lab(x, y, d):
+        labels.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{u / 80:.0f}" font-weight="bold" text-anchor="middle" dominant-baseline="central" '
+                      f'font-family="Helvetica" fill="{dir_col(d)}" paint-order="stroke" stroke="white" stroke-width="{u / 350:.1f}">{html.escape(str(d))}</text>')
+    def toward(p, q, f):
+        return p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f
+    for a, b, kind, da, db in edges(task):
+        if a not in cen or (b != "exterior" and b not in cen):
+            continue
+        dash = f' stroke-dasharray="{u / 150:.1f} {u / 250:.1f}"' if kind == "open" else ""
+        wa = wall.get((a, b), cen[a])
+        if b == "exterior":
+            out.append(f'<polyline points="{cen[a][0]:.1f},{cen[a][1]:.1f} {wa[0]:.1f},{wa[1]:.1f}" fill="none" stroke="#777" '
+                       f'stroke-width="{u / 400:.1f}"{dash}><title>{html.escape(a)} ({da}) – outside</title></polyline>')
+            s_ = u / 110
+            dots.append(f'<rect x="{wa[0] - s_ / 2:.1f}" y="{wa[1] - s_ / 2:.1f}" width="{s_:.1f}" height="{s_:.1f}" fill="#999" stroke="white" stroke-width="{u / 800:.1f}"/>')
+            if da:
+                lab(*toward(wa, cen[a], 0.25), da)
+            continue
+        wb = wall.get((b, a), wa)
+        facing = da is None or db is None or OPPOSITE.get(da) == db
+        c = "#333333" if facing else "#d62728"
+        tip = f"{a} ({da}) – {b} ({db})" + ("" if facing else ": the two walls don't face each other")
+        out.append(f'<polyline points="{cen[a][0]:.1f},{cen[a][1]:.1f} {wa[0]:.1f},{wa[1]:.1f} {wb[0]:.1f},{wb[1]:.1f} {cen[b][0]:.1f},{cen[b][1]:.1f}" '
+                   f'fill="none" stroke="{c}" stroke-width="{u / 400:.1f}" stroke-linejoin="round"{dash}><title>{html.escape(tip)}</title></polyline>')
+        mid = ((wa[0] + wb[0]) / 2, (wa[1] + wb[1]) / 2)
+        dots.append(f'<circle cx="{mid[0]:.1f}" cy="{mid[1]:.1f}" r="{u / 260:.1f}" fill="{c}" stroke="white" stroke-width="{u / 900:.1f}"><title>{html.escape(tip)}</title></circle>')
+        if da:
+            lab(*toward(wa, cen[a], 0.3), da)
+        if db:
+            lab(*toward(wb, cen[b], 0.3), db)
+    return "".join(out + dots + labels) + "</svg>"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--folder", required=True)
@@ -226,6 +281,11 @@ def main():
 Each end of a connection is labelled with the direction of the wall it's on, in that room
 (<span style="color:#1f5fbf">N</span> <span style="color:#2e7d32">E</span> <span style="color:#b85400">S</span> <span style="color:#7b3fa8">W</span>);
 <span style="color:#d62728">red</span> = the two walls don't face each other</figcaption>{graph_svg or '<p class="meta">no graph</p>'}</figure></div>
+{'' if not task["rooms"] else f"""<figure class="wide"><figcaption>Connections on the plan: each line runs from a room's centre through the middle of the wall the model put the link on
+(dot = the doorway, between the two rooms' walls) to the neighbour's centre. Solid = door, dashed = open, grey square = door to the outside.
+Letters = the direction of that wall, in each room (<span style="color:#1f5fbf">N</span> <span style="color:#2e7d32">E</span> <span style="color:#b85400">S</span>
+<span style="color:#7b3fa8">W</span>); <span style="color:#d62728">red</span> = the two walls don't face each other. The model gives the wall, not the
+door's position along it, so the dot marks the middle of the wall, not the actual door.</figcaption>{connections_svg(b64, small.width, small.height, task)}</figure>"""}
 <details><summary>buildLang</summary><pre>{html.escape(bl)}</pre></details>
 <details><summary>Raw JSON answer</summary><pre>{html.escape(d.get('raw', '') or '')}</pre></details></section>""")
     with open(os.path.join(a.out, f"{slug}_buildlang.txt"), "w") as fh:
@@ -235,7 +295,7 @@ Each end of a connection is labelled with the direction of the wall it's on, in 
 body{{font-family:-apple-system,Helvetica,sans-serif;margin:24px auto;max-width:1500px;padding:0 20px;color:#222}}
 h1{{margin-bottom:4px}} h2{{margin-top:36px;border-top:1px solid #ddd;padding-top:16px}}
 .meta{{color:#555;font-size:14px;margin:4px 0}} .warn{{background:#fff3cd;padding:8px 12px;border-radius:6px}}
-.grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}} figure{{margin:0}}
+.grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}} figure{{margin:0}} figure.wide{{margin-top:16px}}
 figcaption{{font-size:13px;color:#555;margin-bottom:4px}} svg{{width:100%;height:auto;border:1px solid #eee;border-radius:6px}}
 pre{{background:#f6f6f6;padding:12px;border-radius:6px;font-size:12px;max-height:600px;overflow:auto}}
 nav a{{margin-right:14px}} .legend span{{margin-right:12px;font-size:13px;white-space:nowrap}}
