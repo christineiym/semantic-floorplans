@@ -1215,6 +1215,85 @@ in the answer format and a new training run.</p>
 </section>"""
 
 
+def gpt_section():
+    """Section 8: GPT-5.5 pilot (reports/gpt55_pilot.json, from scripts/gpt55_pilot_eval.py)."""
+    p = os.path.join(ROOT, "reports", "gpt55_pilot.json")
+    if not os.path.exists(p):
+        return ""
+    R = json.load(open(p))
+    M, T = R["means"], R["tests"]
+    series = [("GPT-5.5", "var(--series-2)"), ("trained Qwen3.5-4B", "var(--series-1)"), ("untrained Qwen3.5-4B", "var(--series-3)")]
+    who = {"GPT-5.5": "gpt", "trained Qwen3.5-4B": "trained", "untrained Qwen3.5-4B": "untrained"}
+    groups = [g["complexity"] for g in R["by_complexity"]]
+    G = {g["complexity"]: g for g in R["by_complexity"]}
+    vals_r = {(g, s_): G[g][f"{who[s_]}_rooms"] for g in groups for s_, _ in series}
+    vals_c = {(g, s_): G[g][f"{who[s_]}_conn"] for g in groups for s_, _ in series}
+    ch_r = multi_columns(groups, series, vals_r, height=140, ylabel="rooms F1 (region grade), mean per image")
+    ch_c = multi_columns(groups, series, vals_c, height=140, ylabel="connections F1 (region grade), mean per image")
+    f = lambda v: "–" if v is None or (isinstance(v, float) and math.isnan(v)) else f"{v:.2f}"  # noqa: E731
+    pc = lambda v: "–" if v is None or (isinstance(v, float) and math.isnan(v)) else f"{100 * v:.0f}%"  # noqa: E731
+    main = "".join(f"<tr><td>{name}</td>" + "".join(f"<td class='num'>{fmt(M[f'{w}_{k}'])}</td>" for w in ("gpt", "trained", "untrained")) + "</tr>"
+                   for name, k, fmt in (("Rooms F1 (region grade)", "region_f1", f), ("Room types correct", "region_type_acc", pc),
+                                        ("Connections F1 (region grade)", "region_edge_f1", f), ("Rooms F1 (one-to-one)", "room_f1", f),
+                                        ("Room shape overlap (IoU)", "room_miou", f), ("Connections F1 (one-to-one)", "edge_f1", f),
+                                        ("Side direction correct", "dir_acc", pc)))
+    cr = R["credited"]
+    main += (f"<tr><td>True rooms credited (of {R['true_rooms']})</td><td class='num'>{cr['gpt']}</td><td class='num'>{cr['trained']}</td>"
+             f"<td class='num'>{cr['untrained']}</td></tr>")
+    tt = "".join(f"<tr><td>{lab}</td><td class='num'>{T[k]['gpt_better']} / {T[k]['same']} / {T[k]['gpt_worse']}</td>"
+                 f"<td class='num'>{T[k]['mean_diff']:+.2f}</td><td class='num'>{T[k]['p']:.3f}</td></tr>"
+                 for lab, k in (("Rooms F1 vs trained", "region_f1_vs_trained"), ("Connections F1 vs trained", "region_edge_f1_vs_trained"),
+                                ("Rooms F1 vs untrained", "region_f1_vs_untrained"), ("Connections F1 vs untrained", "region_edge_f1_vs_untrained")))
+    bc = "".join(f"<tr><td>{g['complexity']}</td><td class='num'>{g['images']}</td><td class='num'>{f(g['gpt_rooms'])} / {f(g['trained_rooms'])} / {f(g['untrained_rooms'])}</td>"
+                 f"<td class='num'>{f(g['gpt_conn'])} / {f(g['trained_conn'])} / {f(g['untrained_conn'])}</td><td class='num'>${g['cost']:.2f}</td>"
+                 f"<td class='num'>{g['reasoning']:,.0f}</td></tr>" for g in R["by_complexity"])
+    pi = "".join(f"<tr><td>{r['img_index']}</td><td>{r['difficulty']}, {r['style']}</td><td class='num'>{r['n_rooms']}</td>"
+                 f"<td class='num'>{f(r['gpt_region_f1'])}</td><td class='num'>{f(r['trained_region_f1'])}</td><td class='num'>{f(r['gpt_region_edge_f1'])}</td>"
+                 f"<td class='num'>{f(r['trained_region_edge_f1'])}</td><td class='num'>{r['reasoning_tokens']:,}</td><td class='num'>${r['cost']:.2f}</td></tr>"
+                 for r in R["per_image"])
+    t_tr = T["region_f1_vs_trained"]
+    return f"""<section id="gpt"><h2>8. A frontier model for comparison: GPT-5.5 (pilot, {R['images']} images)</h2>
+<p><strong>Setup.</strong></p>
+<ul>
+<li><strong>Images:</strong> {R['images']} held-out test images, chosen to cover plan complexity. Five come from a first pilot (one per size and style), and ten more
+from ten equal bins of room count (5 to 25 rooms), styles alternating.</li>
+<li><strong>Prompt and grading:</strong> the same system and user prompt, image size and grader as for Qwen3.5-4B.</li>
+<li><strong>Model settings:</strong> GPT-5.5 via OpenRouter, pinned to OpenAI, with data collection denied. Medium reasoning, temperature 0,
+output capped at 24,000 tokens.</li>
+<li><strong>Spending:</strong> sent one image at a time, with the spend checked against the approved cap after each.</li>
+</ul>
+<div class="summary"><strong>Result: GPT-5.5 follows the format perfectly but finds and places rooms less well than the trained 4B model.</strong>
+<ul>
+<li><strong>Format:</strong> all {R['images']} answers were valid JSON in the required format, with none cut off and no repair needed.</li>
+<li><strong>Versus the trained model:</strong> rooms F1 {f(M['gpt_region_f1'])} against {f(M['trained_region_f1'])}, and connections F1 {f(M['gpt_region_edge_f1'])} against
+{f(M['trained_region_edge_f1'])} (region grade). The trained model is better on {t_tr['gpt_worse']} of {R['images']} images for rooms
+(Wilcoxon p = {t_tr['p']:.3f}).</li>
+<li><strong>Room shapes:</strong> the rooms it does match overlap their true outlines less closely (IoU {f(M['gpt_room_miou'])} against {f(M['trained_room_miou'])}).</li>
+<li><strong>It's far ahead of the untrained 4B model</strong> (rooms F1 {f(M['untrained_region_f1'])} format repaired), and where it finds a connection, its direction is as
+reliable ({pc(M['gpt_dir_acc'])}).</li>
+<li><strong>The gap holds at every complexity level,</strong> from 5-room to 25-room plans.</li>
+<li><strong>Cost:</strong> ${R['cost_total']:.2f} for the {R['images']} images (${R['cost_min']:.2f}–{R['cost_max']:.2f} each, mostly hidden reasoning, about
+{R['reasoning_mean']:,.0f} tokens per image). The full test set would be about ${R['full_test_projection']:.0f}; not run.</li>
+</ul>
+With {R['images']} images, these numbers show direction, not precise values.</div>
+<table><thead><tr><th>Mean over {R['images']} images</th><th>GPT-5.5</th><th>Trained Qwen3.5-4B</th><th>Untrained Qwen3.5-4B (format repaired)</th></tr></thead><tbody>{main}</tbody></table>
+<p class="note">Room types, shape overlap and direction count only the rooms and connections each model got credit for; for the untrained model
+that's {cr['untrained']} rooms, so its type and overlap figures rest on almost nothing.</p>
+<h3>By plan complexity</h3>
+<div class="legend">{''.join(f'<span><i style="background:{c}"></i>{esc(s_)}</span>' for s_, c in series)}</div>
+{ch_r}{ch_c}
+<details><summary>Table view</summary><table><thead><tr><th>Plan complexity</th><th>Images</th><th>Rooms F1: GPT / trained / untrained</th>
+<th>Connections F1: GPT / trained / untrained</th><th>GPT cost per image</th><th>GPT reasoning tokens</th></tr></thead><tbody>{bc}</tbody></table></details>
+<details><summary>Paired comparison (GPT-5.5 minus the other model, per image)</summary>
+<table><thead><tr><th>Metric</th><th>GPT better / same / worse</th><th>Mean difference</th><th>Wilcoxon p</th></tr></thead><tbody>{tt}</tbody></table>
+<p class="note">Not corrected for multiple tests; with {R['images']} images, read as direction only.</p></details>
+<details><summary>Per image</summary><table><thead><tr><th>Test image</th><th>Plan</th><th>Rooms</th><th>Rooms F1 GPT</th><th>Rooms F1 trained</th>
+<th>Connections F1 GPT</th><th>Connections F1 trained</th><th>GPT reasoning tokens</th><th>GPT cost</th></tr></thead><tbody>{pi}</tbody></table></details>
+<p class="note">Files: <code>scripts/openrouter_run.py</code> (the runs), <code>runs/test/out_gpt55_pilot*.csv</code> and their <code>.costs.csv</code>,
+<code>scripts/gpt55_pilot_eval.py</code> → <code>reports/gpt55_pilot.json</code>. Cost and budget details: <code>reports/openrouter_gpt55_estimate.md</code>.</p>
+</section>"""
+
+
 GRID_NAME = {"1x1": "whole plan", "2x2": "2×2", "2x2up": "2×2 enlarged", "3x3": "3×3", "3x3up": "3×3 enlarged"}
 
 
@@ -1255,7 +1334,7 @@ def crop_section():
                  "".join(f"<td class='num'>{d.loc[g, 'room_f1']:.2f} / {d.loc[g, 'conn_f1']:.2f}</td>" for g in grids) + "</tr>")
     a1, a2, a3u = G[("all", "1x1")], G[("all", "2x2")], G[("all", "3x3up")]
     big = pp[(pp.plan == "cc105")].set_index("grid")
-    return f"""<section id="crops"><h2>8. Crop test: whole plan or tiles?</h2>
+    return f"""<section id="crops"><h2>9. Crop test: whole plan or tiles?</h2>
 <p><strong>Question.</strong> Would the model draft a plan better if it saw it in pieces? The answer matters for the correction tool,
 where real plans are often larger and denser than CubiCasa's. Ten held-out test plans (6 large, 4 medium; each a different plan, both styles)
 were cut into 2×2 and 3×3 tiles, with neighbouring tiles overlapping by 15%. Each grid was run two ways:
@@ -1316,7 +1395,7 @@ def examples_section(slug, base):
     items = {s: pd.read_csv(os.path.join(ROOT, "runs", s, "items.csv")).drop_duplicates("img_index").set_index("img_index")
              for s in ("val", "test")}
     out_raw = {s: pd.read_csv(os.path.join(ROOT, "runs", s, f"out_{slug}.csv")).set_index("id") for s in ("val", "test")}
-    h = ['<section id="examples"><h2>9. Examples</h2>',
+    h = ['<section id="examples"><h2>10. Examples</h2>',
          '<div class="key"><strong>How to read the pictures.</strong> '
          'Coloured by the region grade (section 3). '
          f'<span><i style="background:{EDGE_OK}"></i>ground truth: room credited</span>'
@@ -1489,14 +1568,14 @@ and recovers {100 * at.region_edge_recall:.0f}% of connections (F1 {at.region_ed
 spaces drawn as one room. Under the stricter one-to-one grade: room F1 {at.room_f1:.2f}, connection F1 {at.edge_f1:.2f}. Directions and neighbour order are right 98–99% of the time for
 connections it finds. Weak spots: room types on clean (label-free) drawings, with overconfident wrong answers; large plans;
 and 3 answers that looped until cut off. {base_line}</div>"""
-    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), crop_section(),
+    body = "\n".join([dataset_section(), training_section(), grading_section(a.slug), results_section(a.slug, a.base), shape_section(a.slug, a.base), direction_section(a.slug), base_section(a.slug, a.base), gpt_section(), crop_section(),
                       examples_section(a.slug, a.base)])
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Floor plans → semantic graphs: fine-tuned Qwen3.5-4B results</title><style>{CSS}</style></head>
 <body class="viz-root"><main>
 <h1>Floor plans → semantic floor graphs</h1>
 <p class="sub">Fine-tuned Qwen3.5-4B on CubiCasa5K · results of 30 December 2026 · local report, not for distribution</p>
-<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
+<nav><a href="#data">Data</a><a href="#training">Training</a><a href="#grading">Grading</a><a href="#results">Results</a><a href="#shapes">Room shapes</a><a href="#directions">Directions</a><a href="#baseline">Before vs. after</a><a href="#gpt">GPT-5.5</a><a href="#crops">Crop test</a><a href="#examples">Examples</a></nav>
 {summary}
 {body}
 <p class="note" style="margin-top:40px">Data: CubiCasa5K, A. Kalervo, J. Ylioinas, M. Häikiö, A. Karhu, J. Kannala,

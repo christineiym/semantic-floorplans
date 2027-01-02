@@ -17,6 +17,7 @@
   1. **Room types on clean renders.** It gets 62% right there, against 91% on original drawings. When it's wrong it usually still reports high confidence.
   2. **Large plans (14+ rooms).** Room F1 is about 0.81 and connection F1 about 0.68.
   3. **Looping.** 3 of 150 test answers (2%) repeated the same coordinates until they hit the 6,500-token limit, and score zero.
+- **A frontier model doesn't match it yet** (see "A frontier model for comparison"). On 15 test images spread over plan complexity, GPT-5.5 scores room F1 0.66 and connection F1 0.52, against the trained model's 0.87 and 0.80, though its format is perfect. Cost: $3.18 for the 15.
 - **Cutting plans into tiles doesn't help on CubiCasa-sized plans** (see "Crop test"). On 10 test plans, the whole plan scores room F1 0.81 and connection F1 0.70, against 0.73 and 0.57 for the best grid (2×2). Room types suffer most on tiles. Tiles only rescue a plan too big for one answer.
 - **Training is what made this possible.** On the same 150 held-out test images, the untrained model gets credit for only 112 of 1,824 rooms (6.1%; room F1 0.10) and connection F1 0.05, even after its formatting mistakes are repaired. The trained model finds more rooms on 145 of 150 images and fewer on 1, and more connections on 146 and fewer on none (paired Wilcoxon, p < 0.001).
 
@@ -486,6 +487,80 @@ One-to-one, strict:
 | Room type correct, n = 11 | 45% | 88% | +42 pts [+12, +71] | 6 / 4 / 1 | 0.031 |
 | Connections (F1) | 0.00 | 0.67 | +0.67 [+0.60, +0.74] | 59 / 1 / 0 | < 0.001 |
 
+## A frontier model for comparison: GPT-5.5 (pilot, 15 images)
+
+**Setup:**
+- **Images:** 15 held-out test images, chosen to cover plan complexity.
+  - 5 come from a first pilot: one per size and style, each with the median room count of its group.
+  - 10 more come from ten equal bins of room count (5 to 25 rooms), with styles alternating.
+- **Prompt and grading:** the same system and user prompt, image size (1,024 px) and grader as for Qwen3.5-4B.
+- **Model settings:** GPT-5.5 via OpenRouter, pinned to OpenAI, with data collection denied. Medium reasoning, temperature 0, output capped at 24,000 tokens.
+- **Spending:** sent one image at a time, with the spend checked against the approved cap after each ($5 for each batch).
+
+**Results** (mean over the 15 images):
+
+| | GPT-5.5 | Trained Qwen3.5-4B | Untrained Qwen3.5-4B (format repaired) |
+|---|---|---|---|
+| Valid JSON, format as asked | 15 of 15 | 15 of 15 | |
+| Rooms F1 (region grade) | 0.66 | 0.87 | 0.05 |
+| Room types correct | 68% | 81% | –† |
+| Connections F1 (region grade) | 0.52 | 0.80 | 0.03 |
+| Rooms F1 (one-to-one) | 0.59 | 0.80 | 0.03 |
+| Room shape overlap (IoU) | 0.78 | 0.88 | 0.56† |
+| Connections F1 (one-to-one) | 0.29 | 0.61 | 0.00 |
+| Side direction correct | 99% | 99% | – |
+| True rooms credited (of 175) | 109 | 151 | 5 |
+
+† From the 5 rooms the untrained model got credit for; not meaningful.
+
+Paired, per image (Wilcoxon; not corrected for multiple tests, and with 15 images the p-values show direction only):
+
+| | GPT better / same / worse | Mean difference | p |
+|---|---|---|---|
+| Rooms F1 vs trained | 2 / 1 / 12 | −0.22 | 0.008 |
+| Connections F1 vs trained | 2 / 0 / 13 | −0.28 | 0.005 |
+| Rooms F1 vs untrained | 14 / 1 / 0 | +0.61 | 0.001 |
+| Connections F1 vs untrained | 14 / 1 / 0 | +0.49 | 0.001 |
+
+By plan complexity (rooms F1 / connections F1, region grade):
+
+| Plans | Images | GPT-5.5 | Trained | Untrained | GPT cost per image |
+|---|---|---|---|---|---|
+| 4–8 rooms | 5 | 0.74 / 0.63 | 0.87 / 0.85 | 0.12 / 0.09 | $0.20 |
+| 9–14 rooms | 6 | 0.63 / 0.47 | 0.89 / 0.82 | 0.02 / 0.00 | $0.23 |
+| 15+ rooms | 4 | 0.60 / 0.47 | 0.84 / 0.71 | 0.00 / 0.00 | $0.20 |
+
+Per image (rooms F1 and connections F1, GPT-5.5 / trained):
+
+| Test image | Plan | Rooms | Rooms F1 | Connections F1 | GPT reasoning tokens | GPT cost |
+|---|---|---|---|---|---|---|
+| 18 | small, original | 5 | 0.73 / 1.00 | 0.83 / 1.00 | 3,106 | $0.12 |
+| 19 | small, original | 6 | 0.55 / 0.91 | 0.36 / 1.00 | 5,629 | $0.19 |
+| 38 | small, clean | 6 | 1.00 / 0.91 | 1.00 / 0.91 | 8,741 | $0.29 |
+| 44 | small, clean | 6 | 0.74 / 0.55 | 0.67 / 0.40 | 5,126 | $0.17 |
+| 16 | small, original | 7 | 0.69 / 1.00 | 0.29 / 0.93 | 6,214 | $0.21 |
+| 78 | medium, clean | 9 | 0.94 / 0.94 | 0.82 / 0.93 | 7,768 | $0.26 |
+| 56 | medium, original | 10 | 0.84 / 1.00 | 0.44 / 0.93 | 6,732 | $0.23 |
+| 54 | medium, original | 11 | 0.00 / 0.52 | 0.00 / 0.21 | 5,030 | $0.18 |
+| 79 | medium, clean | 11 | 0.21 / 0.90 | 0.10 / 0.88 | 7,201 | $0.24 |
+| 94 | medium, clean | 12 | 0.92 / 1.00 | 0.91 / 1.00 | 5,235 | $0.20 |
+| 64 | medium, original | 13 | 0.85 / 1.00 | 0.52 / 0.97 | 7,541 | $0.27 |
+| 137 | large, clean | 16 | 0.83 / 0.90 | 0.75 / 0.77 | 5,696 | $0.22 |
+| 116 | large, original | 18 | 0.50 / 0.81 | 0.44 / 0.73 | 3,601 | $0.19 |
+| 101 | large, original | 20 | 0.31 / 0.77 | 0.07 / 0.59 | 3,890 | $0.17 |
+| 134 | large, clean | 25 | 0.74 / 0.89 | 0.60 / 0.76 | 5,876 | $0.23 |
+
+What the tables show:
+- **GPT-5.5 follows the format perfectly:** all 15 answers were valid JSON in the required format, with none cut off and no repair needed.
+- **It finds and places rooms less well than the trained 4B model.** The trained model is better on 12 of 15 images for rooms and 13 of 15 for connections. GPT-5.5 is ahead on 2 small plans (images 38 and 44).
+- **The rooms it matches overlap their true outlines less closely** (IoU 0.78 against 0.88). Its connections lose more under one-to-one matching (0.29) than under the region grade (0.52), which suggests more merged or split rooms.
+- **On some plans it misses badly:** image 54 scored zero (no room placed on a true one), and image 79 scored 0.21.
+- **It's far ahead of the untrained 4B model,** and where it finds a connection, its direction is as reliable (99%).
+- **The gap holds at every complexity level.**
+- **Cost:** $3.18 for the 15 images ($0.12–0.29 each, mostly hidden reasoning, about 5,800 tokens per image). The full test set would be about $32; not run.
+
+Files: `scripts/openrouter_run.py` (the runs), `runs/test/out_gpt55_pilot*.csv` and their `.costs.csv`, and `scripts/gpt55_pilot_eval.py`, which writes `runs/test/graded_gpt55_pilot.csv` and `reports/gpt55_pilot.json`. Budget and cost details: `reports/openrouter_gpt55_estimate.md`.
+
 ## Crop test: whole plan or tiles?
 
 **Question.** Would the model draft a plan better if it saw it in pieces? This matters for the correction tool, where real plans are often larger and denser than CubiCasa's.
@@ -562,7 +637,7 @@ What the tables show:
 1. **Fix looping at inference.** Add a repetition penalty or n-gram stop and re-run only the 3 cut-off test images. Costs a few minutes on the 3080; no retraining.
 2. **Calibrate confidence on clean renders.** Options include training clean-style rooms toward lower confidence, or calibrating after the fact on validation. This changes what is trained, so I'd ask first.
 3. **A second epoch.** ~27 h on the 3080. Validation loss suggests only a small gain.
-4. **Paid frontier baselines** (Phase 4) are still blocked until you approve a model and a budget.
+4. **Paid frontier baselines** (Phase 4): a 15-image GPT-5.5 pilot is done (see above). The full test set (about $32) and any other models are still waiting for your go-ahead.
 5. **Teach door positions.** Add each door's position along its wall (and possibly its width) to the answer format, taken from CubiCasa's door rectangles, then retrain (about 27 h per epoch on the 3080). Needs a format decision: buildLang has no syntax for it, so it would go in the JSON, or as a comment in buildLang. This changes what is trained, so it needs your go-ahead.
 
 ## Files

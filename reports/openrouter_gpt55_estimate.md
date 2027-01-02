@@ -90,3 +90,13 @@ Five test images, one per size and style, each with the median room count of its
 - For reference, the untrained Qwen3.5-4B scores rooms F1 0.10 on the full test set (format repaired).
 
 **Updated projection for the full test set** (150 images, medium reasoning): about $0.19 per image, so **about $29**, or about $35 with retries. This is within the suggested $50 cap. Not started: it needs your go-ahead.
+
+## Second batch: 10 images stratified by plan complexity (run 2027-01-01, new cap $5)
+
+Ten more test images, one from each of ten equal bins of room count (5 to 25 rooms), with styles alternating: 18, 38, 16, 78, 56, 94, 64, 137, 101 and 134. Same settings as the first batch.
+
+**Spent: $2.21** ($0.12–0.29 per image); costs are in `runs/test/out_gpt55_pilot2.csv.costs.csv`.
+
+**Both batches:** 15 images, **$3.18 in total**, $0.21 per image on average.
+- Full test set projection: **about $32**, or about $38 with retries. Not started.
+- Results are in the main report's new section, "A frontier model for comparison: GPT-5.5": rooms F1 0.66 against 0.87 for the trained model, and connections F1 0.52 against 0.80.
